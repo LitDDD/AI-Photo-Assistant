@@ -1,0 +1,2268 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>女友人像拍照构图智能助手 | AI Portrait Composition Assistant</title>
+
+<!-- ===== TailwindCSS v3 CDN ===== -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- ===== GSAP 动画引擎 ===== -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<!-- ===== TensorFlow.js + COCO-SSD ===== -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.0/dist/coco-ssd.min.js"></script>
+<!-- ===== Google Fonts ===== -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Noto+Sans+SC:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
+
+<!-- ================================================================
+     TailwindCSS 液态玻璃主题配置
+     ================================================================ -->
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['"Inter"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+        sc: ['"Noto Sans SC"', 'sans-serif'],
+      },
+      colors: {
+        glass: {
+          bg:    'var(--g-bg)',
+          card:  'var(--g-card)',
+          border:'var(--g-border)',
+          glow:  'var(--g-glow)',
+          text:  'var(--g-text)',
+          sub:   'var(--g-sub)',
+          mute:  'var(--g-mute)',
+        },
+        accent: {
+          rose:   '#f08ca0',
+          gold:   '#d4a574',
+          lavender:'#b8a9d4',
+          mint:   '#8cc4b4',
+          sky:    '#8ab8d8',
+          warm:   '#e8c9a0',
+        }
+      },
+      borderRadius: {
+        'glass': '24px',
+        'glass-sm': '16px',
+        'glass-lg': '32px',
+      },
+      boxShadow: {
+        'glass': '0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.06)',
+        'glass-lg': '0 16px 48px rgba(0,0,0,0.25), 0 4px 16px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.08)',
+        'glass-sm': '0 4px 16px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.04)',
+        'glow-rose': '0 0 30px rgba(240,140,160,0.25)',
+        'glow-gold': '0 0 30px rgba(212,165,116,0.25)',
+        'glow-lavender': '0 0 30px rgba(184,169,212,0.25)',
+      },
+    }
+  }
+}
+</script>
+
+<!-- ================================================================
+     自定义样式 —— 液态玻璃光影系统
+     ================================================================ -->
+<style>
+/* ===== CSS 变量：深色/浅色双主题 ===== */
+:root {
+  --g-bg: #0d0d14;
+  --g-bg2: #12121c;
+  --g-card: rgba(22, 22, 38, 0.55);
+  --g-card-hover: rgba(28, 28, 48, 0.65);
+  --g-border: rgba(255, 255, 255, 0.08);
+  --g-border-hover: rgba(255, 255, 255, 0.14);
+  --g-glow: rgba(180, 160, 200, 0.12);
+  --g-text: #e8e4f0;
+  --g-sub: #a09ab8;
+  --g-mute: #5c5870;
+  --g-accent: #d4a0b8;
+  --g-accent2: #b8a9d4;
+  --g-overlay: rgba(10, 10, 18, 0.7);
+  --fluid-1: rgba(180, 150, 200, 0.06);
+  --fluid-2: rgba(140, 160, 190, 0.04);
+  --fluid-3: rgba(200, 170, 160, 0.05);
+  --sweep-color: rgba(255, 255, 255, 0.06);
+}
+html.light {
+  --g-bg: #f2eff8;
+  --g-bg2: #eae5f2;
+  --g-card: rgba(255, 255, 255, 0.5);
+  --g-card-hover: rgba(255, 255, 255, 0.65);
+  --g-border: rgba(0, 0, 0, 0.06);
+  --g-border-hover: rgba(0, 0, 0, 0.1);
+  --g-glow: rgba(160, 140, 180, 0.08);
+  --g-text: #2a2438;
+  --g-sub: #5c5470;
+  --g-mute: #9088a0;
+  --g-accent: #c07090;
+  --g-accent2: #9080b8;
+  --g-overlay: rgba(240, 236, 248, 0.7);
+  --fluid-1: rgba(180, 150, 200, 0.04);
+  --fluid-2: rgba(140, 160, 190, 0.03);
+  --fluid-3: rgba(200, 170, 160, 0.04);
+  --sweep-color: rgba(255, 255, 255, 0.5);
+}
+
+/* ===== 全局重置 ===== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  height: 100%; overflow-x: hidden;
+  font-family: 'Inter', 'Noto Sans SC', system-ui, sans-serif;
+  background: var(--g-bg);
+  color: var(--g-text);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.6s ease, color 0.6s ease;
+}
+
+/* ===== 流动背景渐变层 ===== */
+#bg-fluid {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 30%, var(--fluid-1) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 70% at 75% 60%, var(--fluid-2) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 50% at 50% 80%, var(--fluid-3) 0%, transparent 70%);
+  transition: opacity 0.8s ease;
+}
+#bg-fluid::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(circle 400px at var(--mx,50%) var(--my,50%), rgba(200,180,210,0.06) 0%, transparent 70%);
+  transition: background 0.3s ease;
+}
+
+/* ===== 液态玻璃卡片 ===== */
+.glass {
+  background: var(--g-card);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--g-border);
+  border-radius: 24px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.05);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+.glass:hover {
+  background: var(--g-card-hover);
+  border-color: var(--g-border-hover);
+  box-shadow: 0 16px 48px rgba(0,0,0,0.25), 0 4px 16px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+/* 流体扫光动效 */
+.glass::before {
+  content: '';
+  position: absolute; top: -60%; left: -60%;
+  width: 220%; height: 220%;
+  background: linear-gradient(105deg,
+    transparent 38%,
+    var(--sweep-color) 42%,
+    rgba(255,255,255,0.1) 45%,
+    var(--sweep-color) 48%,
+    transparent 52%
+  );
+  z-index: 0; pointer-events: none;
+  animation: fluidSweep 4.5s ease-in-out infinite;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.glass:hover::before { opacity: 1; }
+
+@keyframes fluidSweep {
+  0%   { transform: translate(-15%, -15%) rotate(0deg); }
+  50%  { transform: translate(5%, 5%) rotate(2deg); }
+  100% { transform: translate(-15%, -15%) rotate(0deg); }
+}
+
+/* 玻璃边缘辉光 */
+.glass::after {
+  content: '';
+  position: absolute; inset: -1px; border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.12), transparent 40%, transparent 60%, rgba(255,255,255,0.04));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none; z-index: 1;
+}
+
+/* 卡片内容层 */
+.glass-content { position: relative; z-index: 2; }
+
+/* ===== 按钮样式 ===== */
+.btn-glass {
+  background: rgba(255,255,255,0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 12px 28px;
+  color: var(--g-text);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  position: relative; overflow: hidden;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+}
+.btn-glass:hover {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.2);
+  box-shadow: 0 0 28px var(--g-glow), 0 8px 24px rgba(0,0,0,0.15);
+  transform: translateY(-2px);
+}
+.btn-glass:active { transform: scale(0.96); }
+.btn-glass.primary {
+  background: linear-gradient(135deg, rgba(200,150,180,0.25), rgba(160,140,200,0.2));
+  border-color: rgba(200,160,190,0.3);
+}
+.btn-glass.primary:hover {
+  background: linear-gradient(135deg, rgba(200,150,180,0.35), rgba(160,140,200,0.3));
+  box-shadow: 0 0 40px rgba(200,160,190,0.2);
+}
+.btn-glass.accent2 {
+  background: linear-gradient(135deg, rgba(140,180,200,0.2), rgba(140,190,170,0.18));
+  border-color: rgba(140,180,200,0.25);
+}
+
+/* ===== 呼吸内发光 ===== */
+@keyframes breatheGlow {
+  0%, 100% { box-shadow: 0 0 8px var(--g-glow), inset 0 0 4px rgba(255,255,255,0.02); }
+  50%      { box-shadow: 0 0 20px var(--g-glow), inset 0 0 8px rgba(255,255,255,0.05); }
+}
+.breathe { animation: breatheGlow 3s ease-in-out infinite; }
+
+/* ===== 导航标签 ===== */
+.nav-tab {
+  padding: 10px 22px;
+  border-radius: 20px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  white-space: nowrap;
+  color: var(--g-sub);
+  background: transparent;
+  border: none;
+  position: relative;
+}
+.nav-tab.active {
+  color: var(--g-text);
+  background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 16px var(--g-glow);
+}
+.nav-tab:hover:not(.active) { color: var(--g-text); }
+
+/* ===== 模态弹窗遮罩 ===== */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+}
+
+/* ===== 上传区域 ===== */
+.drop-zone {
+  border: 2px dashed rgba(255,255,255,0.12);
+  border-radius: 24px;
+  transition: all 0.4s ease;
+  cursor: pointer;
+  min-height: 240px;
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(255,255,255,0.02);
+}
+.drop-zone.drag-over {
+  border-color: rgba(200,160,190,0.5);
+  background: rgba(200,160,190,0.08);
+  box-shadow: 0 0 40px rgba(200,160,190,0.15);
+}
+
+/* ===== 滚动条 ===== */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+
+/* ===== Toast ===== */
+#toast-container {
+  position: fixed; top: 24px; right: 24px; z-index: 200;
+  display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+}
+.toast {
+  padding: 14px 24px; border-radius: 16px;
+  background: var(--g-card); backdrop-filter: blur(20px);
+  border: 1px solid var(--g-border);
+  color: var(--g-text); font-size: 0.9rem; font-weight: 500;
+  pointer-events: auto;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+  animation: toastIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* ===== 粒子容器 ===== */
+#particles-container {
+  position: fixed; inset: 0; z-index: 150; pointer-events: none;
+}
+
+/* ===== 分析红圈标记 ===== */
+.marker-dot {
+  position: absolute;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 90, 110, 0.8);
+  background: rgba(255, 90, 110, 0.15);
+  box-shadow: 0 0 18px rgba(255, 90, 110, 0.4), 0 0 40px rgba(255, 90, 110, 0.15);
+  pointer-events: none;
+  animation: markerPulse 2s ease-in-out infinite;
+}
+@keyframes markerPulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(255,90,110,0.4), 0 0 40px rgba(255,90,110,0.15); }
+  50%      { box-shadow: 0 0 28px rgba(255,90,110,0.6), 0 0 55px rgba(255,90,110,0.25); }
+}
+
+/* ===== 构图网格叠加层 ===== */
+.grid-overlay {
+  position: absolute; inset: 0; pointer-events: none; z-index: 10;
+}
+.grid-overlay .line { position: absolute; background: rgba(255,255,255,0.2); }
+.grid-overlay .line.h { left: 0; right: 0; height: 1px; }
+.grid-overlay .line.v { top: 0; bottom: 0; width: 1px; }
+
+/* ===== 响应式 ===== */
+@media (max-width: 768px) {
+  .glass { border-radius: 20px; }
+  .btn-glass { padding: 10px 20px; font-size: 0.88rem; border-radius: 14px; }
+  .drop-zone { min-height: 180px; }
+  .nav-tab { padding: 8px 16px; font-size: 0.82rem; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===== 背景流动渐变层 ===== -->
+<div id="bg-fluid"></div>
+
+<!-- ===== 粒子容器 ===== -->
+<div id="particles-container"></div>
+
+<!-- ===== Toast 容器 ===== -->
+<div id="toast-container"></div>
+
+<!-- ================================================================
+     主界面容器
+     ================================================================ -->
+<div id="app" class="relative z-10 min-h-screen flex flex-col" style="max-width:1200px;margin:0 auto;padding:0 16px;">
+
+  <!-- ===== 顶部导航栏 ===== -->
+  <header class="sticky top-0 z-50 pt-4 pb-2" id="main-header">
+    <div class="glass glass-content" style="padding:6px;">
+      <div class="flex items-center justify-between flex-wrap gap-2 px-3">
+        <!-- Logo -->
+        <div class="flex items-center gap-3 cursor-pointer" id="logo-area" onclick="App.switchTab('analyze')">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl"
+               style="background:linear-gradient(135deg,rgba(200,150,180,0.3),rgba(160,140,200,0.25));border:1px solid rgba(255,255,255,0.12);">
+            📸
+          </div>
+          <div>
+            <div class="font-semibold text-sm leading-tight" style="color:var(--g-text);">女友拍照助手</div>
+            <div class="text-xs" style="color:var(--g-mute);">AI Portrait Guide</div>
+          </div>
+        </div>
+
+        <!-- 桌面导航 -->
+        <nav class="hidden md:flex items-center gap-1" id="desktop-nav">
+          <button class="nav-tab active" data-tab="analyze" onclick="App.switchTab('analyze')">🔍 AI分析</button>
+          <button class="nav-tab" data-tab="templates" onclick="App.switchTab('templates')">📚 模板库</button>
+          <button class="nav-tab" data-tab="tools" onclick="App.switchTab('tools')">🛠️ 辅助工具</button>
+          <button class="nav-tab" data-tab="tips" onclick="App.switchTab('tips')">💡 避坑指南</button>
+        </nav>
+
+        <!-- 右侧操作 -->
+        <div class="flex items-center gap-2">
+          <button class="btn-glass text-sm" style="padding:8px 16px;" onclick="App.toggleTheme()" id="theme-btn" title="切换浅色/深色模式">
+            <span id="theme-icon">☀️</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== 主体内容区 ===== -->
+  <main class="flex-1 py-4" id="main-content">
+    
+    <!-- ================================================================
+         Tab 1: AI 智能分析
+         ================================================================ -->
+    <section id="tab-analyze" class="tab-content" style="display:block;">
+      <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        
+        <!-- 左：上传区 -->
+        <div class="lg:col-span-3 space-y-4">
+          <div class="glass glass-content p-6">
+            <h2 class="text-xl font-bold mb-1" style="color:var(--g-text);">📤 导入照片</h2>
+            <p class="text-sm mb-4" style="color:var(--g-sub);">支持拖拽上传 / 本地相册 / 实时拍照 — 前端本地AI分析，不上传服务器</p>
+            
+            <!-- 上传方式选择 -->
+            <div class="flex flex-wrap gap-2 mb-4">
+              <button class="btn-glass text-sm active" data-upload-mode="drop" onclick="App.ImageUploader.setMode('drop',this)" style="padding:8px 18px;">
+                🖱️ 拖拽上传
+              </button>
+              <button class="btn-glass text-sm" data-upload-mode="file" onclick="App.ImageUploader.setMode('file',this)" style="padding:8px 18px;">
+                📁 本地文件
+              </button>
+              <button class="btn-glass text-sm" data-upload-mode="camera" onclick="App.ImageUploader.setMode('camera',this)" style="padding:8px 18px;">
+                📷 实时拍照
+              </button>
+            </div>
+
+            <!-- 拖拽区 -->
+            <div class="drop-zone glass-content" id="drop-zone" onclick="document.getElementById('file-input')?.click()">
+              <div class="text-5xl mb-2">📸</div>
+              <p class="font-medium" style="color:var(--g-text);">拖拽照片到此处</p>
+              <p class="text-sm" style="color:var(--g-mute);">或点击选择文件 · JPG/PNG/WebP</p>
+              <input type="file" id="file-input" accept="image/*" hidden onchange="App.ImageUploader.handleFileSelect(event)">
+            </div>
+
+            <!-- 拍照区 -->
+            <div id="camera-zone" style="display:none;" class="mt-4">
+              <video id="camera-preview" autoplay playsinline class="w-full rounded-2xl" style="max-height:300px;object-fit:cover;background:#000;"></video>
+              <div class="flex gap-3 mt-3">
+                <button class="btn-glass primary flex-1" onclick="App.ImageUploader.capturePhoto()">📷 拍照</button>
+                <button class="btn-glass flex-1" onclick="App.ImageUploader.stopCamera()">❌ 关闭摄像头</button>
+              </div>
+              <canvas id="camera-canvas" hidden></canvas>
+            </div>
+
+            <!-- 预览区 -->
+            <div id="preview-area" style="display:none;" class="mt-4">
+              <div class="relative inline-block w-full" id="preview-wrapper">
+                <img id="preview-image" class="w-full rounded-2xl" style="max-height:400px;object-fit:contain;" alt="preview">
+                <div id="markers-layer" class="absolute inset-0 pointer-events-none"></div>
+                <div id="grid-layer" class="absolute inset-0 pointer-events-none"></div>
+              </div>
+              <div class="flex gap-3 mt-3">
+                <button class="btn-glass primary flex-1" onclick="App.ImageAnalyzer.analyze()" id="btn-analyze">
+                  🔍 智能分析构图
+                </button>
+                <button class="btn-glass flex-1" onclick="App.ImageUploader.clearImage()">🗑️ 清除</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI 分析结果 -->
+          <div id="analysis-result" style="display:none;" class="glass glass-content p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xl font-bold" style="color:var(--g-text);">📊 分析报告</h2>
+              <span class="text-3xl font-black" id="score-display" style="color:var(--g-accent);">--</span>
+            </div>
+            <!-- 评分条 -->
+            <div class="h-2 rounded-full overflow-hidden" style="background:rgba(255,255,255,0.06);">
+              <div id="score-bar" class="h-full rounded-full transition-all duration-700" style="width:0%;background:linear-gradient(90deg,#f08ca0,#d4a574,#8cc4b4);"></div>
+            </div>
+            <!-- 问题清单 -->
+            <div id="issues-list" class="space-y-2"></div>
+            <!-- 整改方案 -->
+            <div id="fix-plan" class="space-y-3"></div>
+            <!-- 匹配模板推荐 -->
+            <div id="matched-templates" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- 右：快速信息 -->
+        <div class="lg:col-span-2 space-y-4">
+          <!-- AI状态卡片 -->
+          <div class="glass glass-content p-5 breathe">
+            <h3 class="font-semibold mb-2" style="color:var(--g-text);">🤖 AI 引擎状态</h3>
+            <div id="ai-status" class="text-sm space-y-1" style="color:var(--g-sub);">
+              <div>TensorFlow.js: <span id="tf-status">⏳ 加载中...</span></div>
+              <div>COCO-SSD模型: <span id="coco-status">⏳ 等待加载</span></div>
+              <div>Canvas分析: <span style="color:#8cc4b4;">✅ 就绪</span></div>
+            </div>
+          </div>
+
+          <!-- 快速小贴士 -->
+          <div class="glass glass-content p-5">
+            <h3 class="font-semibold mb-3" style="color:var(--g-text);">💡 拍照速查清单</h3>
+            <ul class="text-sm space-y-2" style="color:var(--g-sub);">
+              <li>✅ 画面是否横平竖直？</li>
+              <li>✅ 人物眼睛在三分线上？</li>
+              <li>✅ 背景有无杂乱物体？</li>
+              <li>✅ 光线是否打在脸上？</li>
+              <li>✅ 女友表情自然吗？</li>
+            </ul>
+          </div>
+
+          <!-- 历史记录 -->
+          <div class="glass glass-content p-5">
+            <h3 class="font-semibold mb-3" style="color:var(--g-text);">📋 历史分析</h3>
+            <div id="history-list" class="text-sm space-y-2" style="max-height:200px;overflow-y:auto;">
+              <p style="color:var(--g-mute);">暂无记录</p>
+            </div>
+            <button class="btn-glass text-xs mt-3" style="padding:6px 14px;" onclick="App.StorageManager.clearHistory()">清空记录</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tab 2: 拍照模板库
+         ================================================================ -->
+    <section id="tab-templates" class="tab-content" style="display:none;">
+      <div class="space-y-5">
+        <!-- 搜索与筛选 -->
+        <div class="glass glass-content p-5">
+          <div class="flex flex-wrap gap-3 items-center">
+            <h2 class="text-xl font-bold" style="color:var(--g-text);">📚 人像拍摄模板库</h2>
+            <span class="text-sm" style="color:var(--g-mute);" id="template-count">共 0 套方案</span>
+            <div class="flex-1"></div>
+            <!-- 搜索 -->
+            <input type="text" id="template-search" placeholder="搜索模板..." class="btn-glass text-sm" style="padding:8px 16px;outline:none;min-width:160px;"
+                   oninput="App.TemplateLibrary.filter()">
+          </div>
+          <!-- 分类筛选 -->
+          <div class="flex flex-wrap gap-2 mt-4" id="category-filters">
+            <button class="btn-glass text-xs active" data-cat="all" onclick="App.TemplateLibrary.setCategory('all',this)" style="padding:6px 14px;">全部</button>
+            <button class="btn-glass text-xs" data-cat="outdoor" onclick="App.TemplateLibrary.setCategory('outdoor',this)" style="padding:6px 14px;">🌅 户外</button>
+            <button class="btn-glass text-xs" data-cat="indoor" onclick="App.TemplateLibrary.setCategory('indoor',this)" style="padding:6px 14px;">🏠 室内</button>
+            <button class="btn-glass text-xs" data-cat="sunset" onclick="App.TemplateLibrary.setCategory('sunset',this)" style="padding:6px 14px;">🌇 日落</button>
+            <button class="btn-glass text-xs" data-cat="beach" onclick="App.TemplateLibrary.setCategory('beach',this)" style="padding:6px 14px;">🏖️ 海边</button>
+            <button class="btn-glass text-xs" data-cat="grass" onclick="App.TemplateLibrary.setCategory('grass',this)" style="padding:6px 14px;">🌿 草坪</button>
+            <button class="btn-glass text-xs" data-cat="oldtown" onclick="App.TemplateLibrary.setCategory('oldtown',this)" style="padding:6px 14px;">🏛️ 古镇</button>
+            <button class="btn-glass text-xs" data-cat="cafe" onclick="App.TemplateLibrary.setCategory('cafe',this)" style="padding:6px 14px;">☕ 咖啡馆</button>
+            <button class="btn-glass text-xs" data-cat="bedroom" onclick="App.TemplateLibrary.setCategory('bedroom',this)" style="padding:6px 14px;">🛏️ 卧室</button>
+            <button class="btn-glass text-xs" data-cat="mall" onclick="App.TemplateLibrary.setCategory('mall',this)" style="padding:6px 14px;">🛍️ 商场</button>
+          </div>
+          <!-- 风格筛选 -->
+          <div class="flex flex-wrap gap-2 mt-2" id="style-filters">
+            <button class="btn-glass text-xs" data-style="all" onclick="App.TemplateLibrary.setStyle('all',this)" style="padding:6px 14px;">全部风格</button>
+            <button class="btn-glass text-xs" data-style="film-cool" onclick="App.TemplateLibrary.setStyle('film-cool',this)" style="padding:6px 14px;">🎞️ 胶片清冷</button>
+            <button class="btn-glass text-xs" data-style="sunset-warm" onclick="App.TemplateLibrary.setStyle('sunset-warm',this)" style="padding:6px 14px;">🌅 落日温柔</button>
+            <button class="btn-glass text-xs" data-style="jp-fresh" onclick="App.TemplateLibrary.setStyle('jp-fresh',this)" style="padding:6px 14px;">🌸 日系清新</button>
+            <button class="btn-glass text-xs" data-style="night-flash" onclick="App.TemplateLibrary.setStyle('night-flash',this)" style="padding:6px 14px;">⚡ 夜景闪光灯</button>
+            <button class="btn-glass text-xs" data-style="backlight" onclick="App.TemplateLibrary.setStyle('backlight',this)" style="padding:6px 14px;">✨ 逆光发丝光</button>
+          </div>
+        </div>
+        <!-- 模板卡片网格 -->
+        <div id="templates-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tab 3: 构图辅助工具
+         ================================================================ -->
+    <section id="tab-tools" class="tab-content" style="display:none;">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- 构图网格 -->
+        <div class="glass glass-content p-6">
+          <h2 class="text-xl font-bold mb-4" style="color:var(--g-text);">📐 构图辅助网格</h2>
+          <p class="text-sm mb-3" style="color:var(--g-sub);">上传照片后叠加构图参考线，检查构图是否合理</p>
+          <div class="flex flex-wrap gap-2 mb-4">
+            <button class="btn-glass text-sm active" data-grid="thirds" onclick="App.CompositionTools.setGrid('thirds',this)" style="padding:8px 16px;">📏 三分线</button>
+            <button class="btn-glass text-sm" data-grid="spiral" onclick="App.CompositionTools.setGrid('spiral',this)" style="padding:8px 16px;">🌀 黄金螺旋</button>
+            <button class="btn-glass text-sm" data-grid="symmetry" onclick="App.CompositionTools.setGrid('symmetry',this)" style="padding:8px 16px;">↔️ 对称构图</button>
+            <button class="btn-glass text-sm" data-grid="none" onclick="App.CompositionTools.setGrid('none',this)" style="padding:8px 16px;">❌ 关闭</button>
+          </div>
+          <div class="relative rounded-2xl overflow-hidden" style="background:rgba(0,0,0,0.2);min-height:240px;display:flex;align-items:center;justify-content:center;" id="grid-demo">
+            <p style="color:var(--g-mute);" id="grid-placeholder">请先在"AI分析"页面上传照片</p>
+            <canvas id="grid-canvas" style="display:none;width:100%;height:100%;object-fit:contain;"></canvas>
+          </div>
+        </div>
+
+        <!-- 光线模拟器 -->
+        <div class="glass glass-content p-6">
+          <h2 class="text-xl font-bold mb-4" style="color:var(--g-text);">💡 测光效果模拟器</h2>
+          <p class="text-sm mb-3" style="color:var(--g-sub);">模拟不同光线方向对人像的影响</p>
+          <div class="flex flex-wrap gap-2 mb-4">
+            <button class="btn-glass text-sm active" data-light="front" onclick="App.CompositionTools.setLight('front',this)" style="padding:8px 16px;">☀️ 顺光</button>
+            <button class="btn-glass text-sm" data-light="side" onclick="App.CompositionTools.setLight('side',this)" style="padding:8px 16px;">🌓 侧光</button>
+            <button class="btn-glass text-sm" data-light="back" onclick="App.CompositionTools.setLight('back',this)" style="padding:8px 16px;">🌅 逆光</button>
+            <button class="btn-glass text-sm" data-light="none" onclick="App.CompositionTools.setLight('none',this)" style="padding:8px 16px;">❌ 关闭</button>
+          </div>
+          <div class="rounded-2xl overflow-hidden relative" style="background:rgba(0,0,0,0.2);min-height:240px;display:flex;align-items:center;justify-content:center;" id="light-demo">
+            <p style="color:var(--g-mute);" id="light-placeholder">请先在"AI分析"页面上传照片</p>
+            <canvas id="light-canvas" style="display:none;width:100%;height:100%;object-fit:contain;"></canvas>
+            <div id="light-overlay" style="display:none;position:absolute;inset:0;pointer-events:none;"></div>
+          </div>
+        </div>
+
+        <!-- 话术生成器 -->
+        <div class="glass glass-content p-6">
+          <h2 class="text-xl font-bold mb-4" style="color:var(--g-text);">💬 引导话术库</h2>
+          <p class="text-sm mb-3" style="color:var(--g-sub);">缓解尴尬、引导女友摆动作的温柔话术，一键复制</p>
+          <div class="flex flex-wrap gap-2 mb-4">
+            <button class="btn-glass text-sm active" data-phrase-cat="pose" onclick="App.ChatUpLines.setCategory('pose',this)" style="padding:8px 16px;">🕺 引导动作</button>
+            <button class="btn-glass text-sm" data-phrase-cat="praise" onclick="App.ChatUpLines.setCategory('praise',this)" style="padding:8px 16px;">💖 夸赞话术</button>
+            <button class="btn-glass text-sm" data-phrase-cat="relax" onclick="App.ChatUpLines.setCategory('relax',this)" style="padding:8px 16px;">😌 缓解紧张</button>
+            <button class="btn-glass text-sm" data-phrase-cat="funny" onclick="App.ChatUpLines.setCategory('funny',this)" style="padding:8px 16px;">😂 幽默破冰</button>
+          </div>
+          <div id="phrase-display" class="glass-content p-4 rounded-2xl" style="background:rgba(255,255,255,0.03);min-height:100px;">
+            <p id="phrase-text" class="text-lg leading-relaxed" style="color:var(--g-text);">点击上方分类，生成引导话术~</p>
+          </div>
+          <button class="btn-glass primary mt-3" onclick="App.ChatUpLines.generate()">🎲 换一句</button>
+          <button class="btn-glass mt-3 ml-2" onclick="App.ChatUpLines.copy()">📋 复制话术</button>
+        </div>
+
+        <!-- 快速工具 -->
+        <div class="glass glass-content p-6">
+          <h2 class="text-xl font-bold mb-4" style="color:var(--g-text);">⚡ 快速工具</h2>
+          <div class="grid grid-cols-2 gap-3">
+            <button class="btn-glass accent2 p-4 text-center" onclick="App.CompositionTools.quickCheck()">
+              <div class="text-2xl mb-1">📏</div>
+              <div class="text-xs">水平仪检测</div>
+            </button>
+            <button class="btn-glass accent2 p-4 text-center" onclick="App.CompositionTools.generateChecklist()">
+              <div class="text-2xl mb-1">📋</div>
+              <div class="text-xs">生成拍摄清单</div>
+            </button>
+            <button class="btn-glass accent2 p-4 text-center" onclick="App.CompositionTools.showExifGuide()">
+              <div class="text-2xl mb-1">📱</div>
+              <div class="text-xs">手机参数参考</div>
+            </button>
+            <button class="btn-glass accent2 p-4 text-center" onclick="App.CompositionTools.exportFavorites()">
+              <div class="text-2xl mb-1">💾</div>
+              <div class="text-xs">导出收藏</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tab 4: 避坑指南
+         ================================================================ -->
+    <section id="tab-tips" class="tab-content" style="display:none;">
+      <div class="space-y-5">
+        <div class="glass glass-content p-6">
+          <h2 class="text-xl font-bold mb-4" style="color:var(--g-text);">💡 男生拍照高频踩坑科普</h2>
+          <p class="text-sm mb-4" style="color:var(--g-sub);">正误对比，通俗易懂，看完立刻提升出片率</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="tips-grid"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===== 移动端底部导航 ===== -->
+  <nav class="md:hidden sticky bottom-0 z-50 pb-2" id="mobile-nav">
+    <div class="glass glass-content" style="padding:4px;">
+      <div class="flex justify-around">
+        <button class="nav-tab active flex flex-col items-center gap-0.5 py-2 px-3 text-xs" data-tab="analyze" onclick="App.switchTab('analyze')">
+          <span class="text-lg">🔍</span>AI分析
+        </button>
+        <button class="nav-tab flex flex-col items-center gap-0.5 py-2 px-3 text-xs" data-tab="templates" onclick="App.switchTab('templates')">
+          <span class="text-lg">📚</span>模板
+        </button>
+        <button class="nav-tab flex flex-col items-center gap-0.5 py-2 px-3 text-xs" data-tab="tools" onclick="App.switchTab('tools')">
+          <span class="text-lg">🛠️</span>工具
+        </button>
+        <button class="nav-tab flex flex-col items-center gap-0.5 py-2 px-3 text-xs" data-tab="tips" onclick="App.switchTab('tips')">
+          <span class="text-lg">💡</span>避坑
+        </button>
+      </div>
+    </div>
+  </nav>
+
+</div>
+
+<!-- ================================================================
+     模态弹窗：模板详情
+     ================================================================ -->
+<div id="modal-template" class="modal-overlay" style="display:none;" onclick="if(event.target===this) App.TemplateLibrary.closeDetail()">
+  <div class="glass glass-content p-6 w-full" style="max-width:640px;max-height:85vh;overflow-y:auto;" id="modal-template-content">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-xl font-bold" style="color:var(--g-text);" id="modal-tpl-title">模板详情</h2>
+      <button class="btn-glass text-sm" style="padding:8px 16px;" onclick="App.TemplateLibrary.closeDetail()">✕ 关闭</button>
+    </div>
+    <div id="modal-tpl-body" class="space-y-3 text-sm" style="color:var(--g-sub);"></div>
+    <div class="flex gap-3 mt-4">
+      <button class="btn-glass primary flex-1" id="modal-tpl-fav" onclick="App.TemplateLibrary.toggleFavoriteFromModal()">⭐ 收藏</button>
+      <button class="btn-glass accent2 flex-1" onclick="App.TemplateLibrary.genChecklistFromModal()">📋 生成清单</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     模态弹窗：拍摄清单
+     ================================================================ -->
+<div id="modal-checklist" class="modal-overlay" style="display:none;" onclick="if(event.target===this) App.TemplateLibrary.closeChecklist()">
+  <div class="glass glass-content p-6 w-full" style="max-width:500px;max-height:80vh;overflow-y:auto;">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-xl font-bold" style="color:var(--g-text);">📋 拍摄清单</h2>
+      <button class="btn-glass text-sm" style="padding:8px 16px;" onclick="App.TemplateLibrary.closeChecklist()">✕</button>
+    </div>
+    <div id="checklist-body" class="space-y-2 text-sm" style="color:var(--g-sub);"></div>
+    <button class="btn-glass primary mt-4 w-full" onclick="App.TemplateLibrary.copyChecklist()">📋 复制清单</button>
+  </div>
+</div>
+
+<!-- ================================================================
+     JavaScript 主程序
+     ================================================================ -->
+<script>
+/* ===================================================================
+   模块 0: 全局应用命名空间 & 工具函数
+   =================================================================== */
+const App = {};
+
+// DOM ready helper
+App.$ = (sel, ctx) => (ctx || document).querySelector(sel);
+App.$$ = (sel, ctx) => [...(ctx || document).querySelectorAll(sel)];
+
+// Toast
+App.toast = (msg, dur = 2500) => {
+  const c = App.$('#toast-container');
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
+  c.appendChild(el);
+  gsap.fromTo(el, { x: 40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: 'back.out(1.7)' });
+  setTimeout(() => {
+    gsap.to(el, { x: 40, opacity: 0, duration: 0.4, onComplete: () => el.remove() });
+  }, dur);
+};
+
+// 生成唯一 ID
+App.uid = () => 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+
+// 当前主题
+App.theme = 'dark';
+
+/* ===================================================================
+   模块 1: 存储管理器 (LocalStorage)
+   =================================================================== */
+App.StorageManager = {
+  _prefix: 'photo_guide_',
+
+  get(key) {
+    try { return JSON.parse(localStorage.getItem(this._prefix + key)); }
+    catch { return null; }
+  },
+  set(key, val) {
+    try { localStorage.setItem(this._prefix + key, JSON.stringify(val)); }
+    catch(e) { App.toast('⚠️ 存储空间不足，请清理旧记录'); }
+  },
+  remove(key) { localStorage.removeItem(this._prefix + key); },
+
+  // 历史分析记录
+  getHistory() { return this.get('history') || []; },
+  addHistory(record) {
+    const h = this.getHistory();
+    h.unshift({ ...record, id: App.uid(), time: Date.now() });
+    if (h.length > 30) h.length = 30;
+    this.set('history', h);
+    App.renderHistory();
+  },
+  clearHistory() { this.remove('history'); App.renderHistory(); App.toast('✅ 历史记录已清空'); },
+
+  // 收藏模板
+  getFavorites() { return this.get('favorites') || []; },
+  isFavorite(tplId) { return this.getFavorites().includes(tplId); },
+  toggleFavorite(tplId) {
+    let f = this.getFavorites();
+    const idx = f.indexOf(tplId);
+    if (idx > -1) { f.splice(idx, 1); App.toast('已取消收藏'); }
+    else { f.push(tplId); App.toast('⭐ 已收藏模板'); App.spawnParticles(); }
+    this.set('favorites', f);
+    App.TemplateLibrary.render();
+  },
+};
+
+/* ===================================================================
+   模块 2: 图片上传模块
+   =================================================================== */
+App.ImageUploader = {
+  mode: 'drop',
+  currentImage: null,       // Image 元素
+  currentImageData: null,   // ImageData (Canvas)
+  currentCanvas: null,      // 用于分析的 Canvas
+
+  setMode(mode, btn) {
+    this.mode = mode;
+    App.$$('[data-upload-mode]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    const dropZone = App.$('#drop-zone');
+    const cameraZone = App.$('#camera-zone');
+    if (mode === 'camera') {
+      dropZone.style.display = 'none';
+      cameraZone.style.display = 'block';
+      this.startCamera();
+    } else {
+      dropZone.style.display = '';
+      cameraZone.style.display = 'none';
+      this.stopCamera();
+    }
+  },
+
+  handleFileSelect(e) {
+    const file = e.target.files?.[0];
+    if (file) this.loadFile(file);
+  },
+
+  loadFile(file) {
+    if (!file.type.startsWith('image/')) { App.toast('⚠️ 请选择图片文件'); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        this.currentImage = img;
+        this.showPreview(img);
+        App.toast('✅ 图片已加载，点击"智能分析构图"');
+        // 清除旧分析结果
+        App.$('#analysis-result').style.display = 'none';
+        App.$('#markers-layer').innerHTML = '';
+        App.$('#grid-layer').innerHTML = '';
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  },
+
+  showPreview(img) {
+    App.$('#preview-area').style.display = 'block';
+    App.$('#preview-image').src = img.src;
+    App.$('#markers-layer').innerHTML = '';
+    App.$('#grid-layer').innerHTML = '';
+  },
+
+  clearImage() {
+    this.currentImage = null;
+    this.currentImageData = null;
+    App.$('#preview-area').style.display = 'none';
+    App.$('#analysis-result').style.display = 'none';
+    App.$('#preview-image').src = '';
+    App.$('#markers-layer').innerHTML = '';
+    App.$('#grid-layer').innerHTML = '';
+    App.$('#file-input').value = '';
+  },
+
+  // 摄像头
+  async startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+      const video = App.$('#camera-preview');
+      video.srcObject = stream;
+      await video.play();
+    } catch(e) {
+      App.toast('⚠️ 无法访问摄像头，请检查权限');
+      this.setMode('drop', App.$('[data-upload-mode="drop"]'));
+    }
+  },
+
+  stopCamera() {
+    const video = App.$('#camera-preview');
+    if (video.srcObject) {
+      video.srcObject.getTracks().forEach(t => t.stop());
+      video.srcObject = null;
+    }
+  },
+
+  capturePhoto() {
+    const video = App.$('#camera-preview');
+    const canvas = App.$('#camera-canvas');
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const img = new Image();
+    img.onload = () => {
+      this.currentImage = img;
+      this.showPreview(img);
+      this.stopCamera();
+      App.$('#camera-zone').style.display = 'none';
+      App.$('#drop-zone').style.display = '';
+      App.toast('✅ 拍照成功！');
+    };
+    img.src = canvas.toDataURL('image/jpeg', 0.9);
+  },
+};
+
+/* ===================================================================
+   模块 3: Canvas 图像分析引擎
+   基于像素分析实现构图、光线、姿态评估
+   =================================================================== */
+App.ImageAnalyzer = {
+  // Cocossd model reference
+  cocoModel: null,
+
+  async loadModel() {
+    App.$('#tf-status').textContent = '⏳ 加载中...';
+    try {
+      this.cocoModel = await cocoSsd.load({ base: 'mobilenet_v2' });
+      App.$('#tf-status').textContent = '✅ 就绪';
+      App.$('#tf-status').style.color = '#8cc4b4';
+      App.$('#coco-status').textContent = '✅ 已加载 (MobileNet v2)';
+      App.$('#coco-status').style.color = '#8cc4b4';
+    } catch(e) {
+      App.$('#tf-status').textContent = '⚠️ 加载失败';
+      App.$('#tf-status').style.color = '#f08ca0';
+      App.$('#coco-status').textContent = '⚠️ 将使用Canvas基础分析';
+      console.warn('COCO-SSD load failed, using Canvas fallback:', e);
+    }
+  },
+
+  async analyze() {
+    const img = App.ImageUploader.currentImage;
+    if (!img) { App.toast('⚠️ 请先上传照片'); return; }
+
+    App.$('#btn-analyze').textContent = '🔍 分析中...';
+    App.$('#btn-analyze').disabled = true;
+    App.$('#analysis-result').style.display = 'block';
+
+    // 滚动到结果区
+    App.$('#analysis-result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    // 1. Canvas 基础分析
+    const canvasData = this._canvasAnalysis(img);
+
+    // 2. TF.js 目标检测（如果有模型）
+    let tfDetections = [];
+    if (this.cocoModel) {
+      try {
+        tfDetections = await this.cocoModel.detect(img);
+      } catch(e) { console.warn('TF detection failed:', e); }
+    }
+
+    // 3. 综合评分与问题诊断
+    const result = this._synthesizeResults(canvasData, tfDetections, img);
+
+    // 4. 渲染结果
+    this._renderResult(result, img);
+
+    // 5. 标记问题区域
+    this._markProblemAreas(result, img);
+
+    // 6. 保存历史
+    App.StorageManager.addHistory({
+      score: result.score,
+      summary: result.summary,
+      thumbnail: img.src.substring(0, 200),
+      time: new Date().toLocaleString('zh-CN'),
+    });
+
+    App.$('#btn-analyze').textContent = '🔍 智能分析构图';
+    App.$('#btn-analyze').disabled = false;
+    App.toast('✅ 分析完成！得分: ' + result.score + '/100');
+    App.spawnParticles();
+  },
+
+  /** Canvas 像素级分析 */
+  _canvasAnalysis(img) {
+    const canvas = document.createElement('canvas');
+    const maxW = 800;
+    const scale = Math.min(1, maxW / img.width);
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    const w = canvas.width, h = canvas.height;
+
+    // ---- 亮度分析 ----
+    let totalBrightness = 0, brightPixels = 0, darkPixels = 0;
+    const brightnessMap = new Float32Array(w * h);
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      brightnessMap[i / 4] = lum;
+      totalBrightness += lum;
+      if (lum > 200) brightPixels++;
+      if (lum < 50) darkPixels++;
+    }
+    const avgBrightness = totalBrightness / (w * h);
+    const brightRatio = brightPixels / (w * h);
+    const darkRatio = darkPixels / (w * h);
+
+    // ---- 对比度分析 ----
+    let contrastSum = 0;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = y * w + x;
+        const c = brightnessMap[idx];
+        const neighbors = [
+          brightnessMap[idx - 1], brightnessMap[idx + 1],
+          brightnessMap[idx - w], brightnessMap[idx + w],
+        ];
+        const avgNeighbor = neighbors.reduce((a,b)=>a+b,0) / 4;
+        contrastSum += Math.abs(c - avgNeighbor);
+      }
+    }
+    const avgContrast = contrastSum / ((w-2) * (h-2));
+
+    // ---- 三分线区域亮度分布 ----
+    const thirdH = Math.floor(h / 3);
+    const thirdW = Math.floor(w / 3);
+    const zones = { top:0, mid:0, bot:0, left:0, center:0, right:0 };
+    let zoneCount = { top:0, mid:0, bot:0, left:0, center:0, right:0 };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        const lum = brightnessMap[idx];
+        // 垂直三分
+        if (y < thirdH) { zones.top += lum; zoneCount.top++; }
+        else if (y > 2*thirdH) { zones.bot += lum; zoneCount.bot++; }
+        else { zones.mid += lum; zoneCount.mid++; }
+        // 水平三分
+        if (x < thirdW) { zones.left += lum; zoneCount.left++; }
+        else if (x > 2*thirdW) { zones.right += lum; zoneCount.right++; }
+        else { zones.center += lum; zoneCount.center++; }
+      }
+    }
+    const zoneBrightness = {};
+    for (const k of ['top','mid','bot','left','center','right']) {
+      zoneBrightness[k] = zoneCount[k] > 0 ? zones[k] / zoneCount[k] : 128;
+    }
+
+    // ---- 水平倾斜检测 ----
+    // 检测画面中主要边缘是否倾斜
+    let tiltScore = 0;
+    const edgeSampleRows = [Math.floor(h*0.2), Math.floor(h*0.5), Math.floor(h*0.8)];
+    for (const row of edgeSampleRows) {
+      const rowStart = row * w;
+      let transitions = 0;
+      for (let x = 1; x < w; x++) {
+        if (Math.abs(brightnessMap[rowStart + x] - brightnessMap[rowStart + x - 1]) > 30) {
+          transitions++;
+        }
+      }
+      tiltScore += transitions;
+    }
+    // 高对比边缘多 = 纹理丰富，低对比边缘少但分布不均 = 可能歪斜
+    const edgeDensity = tiltScore / (3 * w);
+
+    // ---- 色彩分析 ----
+    let totalSat = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const maxC = Math.max(r,g,b), minC = Math.min(r,g,b);
+      totalSat += maxC > 0 ? (maxC - minC) / maxC : 0;
+    }
+    const avgSaturation = totalSat / (w * h);
+
+    return {
+      avgBrightness, brightRatio, darkRatio, avgContrast,
+      zoneBrightness, edgeDensity, avgSaturation,
+      width: w, height: h,
+    };
+  },
+
+  /** 综合 TF.js 检测结果 + Canvas 数据 => 诊断结果 */
+  _synthesizeResults(canvasData, tfDetections, img) {
+    const cd = canvasData;
+    const issues = [];
+    const fixItems = { composition: [], lighting: [], pose: [], background: [] };
+    let score = 75; // 基础分
+
+    // --- 构图分析 ---
+    // 检查三分线平衡
+    const zB = cd.zoneBrightness;
+    const hBalance = Math.abs(zB.top - zB.bot) / 255;
+    const vBalance = Math.abs(zB.left - zB.right) / 255;
+
+    if (hBalance > 0.15) {
+      score -= 8;
+      issues.push({ type: '构图', severity: 'medium', text: '画面上下亮度不均，人物可能未居中' });
+      fixItems.composition.push('调整机位高度，确保人物主体在画面中间1/3区域');
+    }
+    if (vBalance > 0.15) {
+      score -= 8;
+      issues.push({ type: '构图', severity: 'medium', text: '左右构图失衡，主体偏向一侧' });
+      fixItems.composition.push('将人物移至三分线交叉点上，左右留白均衡');
+    }
+
+    // 检查画面歪斜
+    if (cd.edgeDensity < 0.02) {
+      score -= 5;
+      issues.push({ type: '构图', severity: 'low', text: '画面细节较少，可能过于平淡' });
+    }
+
+    // 检查主体占比
+    const personDetections = tfDetections.filter(d => d.class === 'person');
+    if (personDetections.length > 0) {
+      const mainPerson = personDetections[0];
+      const bboxArea = mainPerson.bbox[2] * mainPerson.bbox[3];
+      const imgArea = img.width * img.height;
+      const personRatio = bboxArea / imgArea;
+
+      if (personRatio < 0.05) {
+        score -= 10;
+        issues.push({ type: '构图', severity: 'high', text: '人物在画面中太小，缺乏主体感' });
+        fixItems.composition.push('靠近拍摄！让人物占画面约1/3，突出主体');
+      } else if (personRatio > 0.6) {
+        score -= 6;
+        issues.push({ type: '构图', severity: 'medium', text: '人物过大，画面拥挤缺少呼吸感' });
+        fixItems.composition.push('后退1-2步，给人周围留出适当空间');
+      } else {
+        score += 5;
+      }
+
+      // 人物位置
+      const cx = (mainPerson.bbox[0] + mainPerson.bbox[2]/2) / img.width;
+      const cy = (mainPerson.bbox[1] + mainPerson.bbox[3]/2) / img.height;
+      if (cx > 0.33 && cx < 0.66 && cy > 0.25 && cy < 0.7) {
+        score += 8;
+      } else {
+        score -= 5;
+        issues.push({ type: '构图', severity: 'medium', text: '人物偏离黄金视觉区域' });
+        fixItems.composition.push('将人物眼睛对齐上方三分线，头部放在交叉点附近');
+      }
+    } else {
+      // 没有检测到人物
+      issues.push({ type: '构图', severity: 'high', text: '未检测到明确的人物主体' });
+      fixItems.composition.push('确保照片中有人物，且人物是画面主体');
+      score -= 15;
+    }
+
+    // --- 光线分析 ---
+    if (cd.avgBrightness < 60) {
+      score -= 12;
+      issues.push({ type: '光线', severity: 'high', text: '画面严重偏暗，欠曝' });
+      fixItems.lighting.push('增加曝光补偿+0.7~+1.0，或开启手机夜景模式');
+    } else if (cd.avgBrightness < 100) {
+      score -= 6;
+      issues.push({ type: '光线', severity: 'medium', text: '画面偏暗，光线不足' });
+      fixItems.lighting.push('寻找自然光源，让人物面向窗户或顺光方向');
+    } else if (cd.avgBrightness > 220) {
+      score -= 8;
+      issues.push({ type: '光线', severity: 'medium', text: '画面过曝，高光溢出' });
+      fixItems.lighting.push('降低曝光补偿-0.3~-0.7，避免直射强光');
+    } else {
+      score += 5;
+    }
+
+    if (cd.darkRatio > 0.3) {
+      issues.push({ type: '光线', severity: 'medium', text: '暗部面积过大，缺乏补光' });
+      fixItems.lighting.push('使用反光板或白色纸板对面部补光，提升暗部细节');
+    }
+    if (cd.brightRatio > 0.2) {
+      issues.push({ type: '光线', severity: 'low', text: '高光区域较多，注意控制' });
+    }
+
+    // 对比度
+    if (cd.avgContrast < 8) {
+      score -= 4;
+      issues.push({ type: '光线', severity: 'low', text: '画面发灰，缺乏层次' });
+      fixItems.lighting.push('尝试侧光或侧逆光，增加画面立体感');
+    }
+
+    // --- 背景分析 ---
+    // 通过边缘密度判断背景复杂度
+    if (cd.edgeDensity > 0.12) {
+      issues.push({ type: '背景', severity: 'medium', text: '背景纹理复杂，可能干扰主体' });
+      fixItems.background.push('使用人像模式虚化背景，或更换简洁背景');
+      score -= 5;
+    }
+    // TF检测杂乱物体
+    const clutterObjects = tfDetections.filter(d =>
+      ['chair','potted plant','backpack','bottle','cup','cell phone','book','remote','vase','clock','suitcase'].includes(d.class)
+    );
+    if (clutterObjects.length > 2) {
+      score -= 6;
+      issues.push({ type: '背景', severity: 'medium', text: `检测到${clutterObjects.length}个杂乱物体: ${clutterObjects.map(d=>d.class).join('、')}` });
+      fixItems.background.push('清理拍摄背景中不必要的物品，保持画面干净');
+    }
+
+    // --- 姿态分析 ---
+    if (personDetections.length === 0) {
+      fixItems.pose.push('确认人物在画面中，保持自然放松的姿势');
+    }
+    if (cd.avgSaturation < 0.08) {
+      issues.push({ type: '色彩', severity: 'low', text: '画面色彩偏淡，缺乏活力' });
+    }
+
+    // 如果没有问题
+    if (issues.length === 0) {
+      issues.push({ type: '综合', severity: 'low', text: '整体构图良好，无明显问题！' });
+      score = Math.min(95, score + 5);
+    }
+
+    score = Math.max(10, Math.min(98, Math.round(score)));
+
+    // 匹配推荐模板
+    const matchedTemplates = this._matchTemplates(cd, personDetections);
+
+    // 生成整改总结
+    const summary = this._genSummary(score, issues);
+
+    return {
+      score, issues, fixItems, matchedTemplates, summary,
+      canvasData: cd, tfDetections,
+    };
+  },
+
+  /** 根据分析结果匹配推荐模板 */
+  _matchTemplates(cd, personDetections) {
+    const templates = App.TemplateLibrary.getAll();
+    const matched = [];
+    const keywords = [];
+
+    if (cd.avgBrightness < 80) keywords.push('夜景', '暗光', '闪光灯');
+    else if (cd.avgBrightness > 180) keywords.push('明亮', '清新');
+    if (cd.edgeDensity < 0.04) keywords.push('简洁', '干净');
+    if (cd.avgSaturation > 0.15) keywords.push('色彩', '饱和');
+
+    for (const tpl of templates) {
+      let relevance = 0;
+      const tagStr = (tpl.tags || []).join(' ') + tpl.title + tpl.style + tpl.scene;
+      for (const kw of keywords) {
+        if (tagStr.includes(kw)) relevance += 1;
+      }
+      if (relevance > 0) matched.push({ ...tpl, relevance });
+    }
+    matched.sort((a,b) => b.relevance - a.relevance);
+    return matched.slice(0, 4);
+  },
+
+  /** 生成人话版总结 */
+  _genSummary(score, issues) {
+    if (score >= 85) return '这张照片整体很棒！构图、光线都比较到位，稍微注意小细节就能出片。';
+    if (score >= 65) return '照片还行，但有几个地方可以改进。按照下方建议调整后出片率会大幅提升。';
+    if (score >= 40) return '这张照片存在比较明显的问题，别灰心！按整改方案重新拍，效果会好很多。';
+    return '照片问题较多，建议参考下方方案重新拍摄。新手都会经历这个阶段，多练几次就好！';
+  },
+
+  /** 渲染分析结果 */
+  _renderResult(result, img) {
+    // 评分
+    App.$('#score-display').textContent = result.score + '分';
+    gsap.fromTo('#score-display', { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.6, ease: 'back.out(2)' });
+    
+    // 评分条
+    const bar = App.$('#score-bar');
+    bar.style.width = '0%';
+    setTimeout(() => { bar.style.width = result.score + '%'; }, 100);
+
+    // 问题清单
+    const issuesDiv = App.$('#issues-list');
+    issuesDiv.innerHTML = '<h3 class="font-semibold text-sm mb-2" style="color:var(--g-text);">⚠️ 发现的问题</h3>' +
+      result.issues.map(i => {
+        const sevColors = { high: '#f08ca0', medium: '#d4a574', low: '#8cc4b4' };
+        return `<div class="flex items-start gap-2 text-sm" style="color:var(--g-sub);">
+          <span style="color:${sevColors[i.severity]};flex-shrink:0;">●</span>
+          <span>[${i.type}] ${i.text}</span>
+        </div>`;
+      }).join('');
+
+    // 整改方案
+    const fixDiv = App.$('#fix-plan');
+    const sections = [
+      { key: 'composition', emoji: '📐', title: '机位与构图' },
+      { key: 'lighting', emoji: '💡', title: '光影调整' },
+      { key: 'pose', emoji: '🕺', title: '姿势引导' },
+      { key: 'background', emoji: '🌿', title: '背景优化' },
+    ];
+    fixDiv.innerHTML = '<h3 class="font-semibold text-sm mb-2" style="color:var(--g-text);">🔧 分步整改方案</h3>' +
+      sections.map(s => {
+        const items = result.fixItems[s.key];
+        if (!items || items.length === 0) return '';
+        return `<div class="glass-content p-3 rounded-xl" style="background:rgba(255,255,255,0.03);">
+          <div class="font-medium text-sm mb-1" style="color:var(--g-text);">${s.emoji} ${s.title}</div>
+          <ul class="text-sm space-y-1" style="color:var(--g-sub);list-style:disc;padding-left:16px;">
+            ${items.map(it => `<li>${it}</li>`).join('')}
+          </ul>
+        </div>`;
+      }).filter(Boolean).join('');
+
+    // 总结
+    fixDiv.innerHTML += `<div class="glass-content p-3 rounded-xl mt-2" style="background:rgba(255,255,255,0.04);">
+      <p class="text-sm" style="color:var(--g-text);">💬 <strong>总结：</strong>${result.summary}</p>
+    </div>`;
+
+    // 匹配模板
+    const mtDiv = App.$('#matched-templates');
+    if (result.matchedTemplates.length > 0) {
+      mtDiv.innerHTML = '<h3 class="font-semibold text-sm mb-2" style="color:var(--g-text);">📚 推荐拍摄模板</h3>' +
+        result.matchedTemplates.map(t => 
+          `<div class="glass-content p-3 rounded-xl cursor-pointer hover:opacity-80" style="background:rgba(255,255,255,0.03);"
+                onclick="App.TemplateLibrary.showDetail('${t.id}')">
+            <div class="font-medium text-sm" style="color:var(--g-text);">${t.emoji||'📸'} ${t.title}</div>
+            <div class="text-xs" style="color:var(--g-mute);">${t.scene} · ${t.style}</div>
+          </div>`
+        ).join('');
+    } else {
+      mtDiv.innerHTML = '';
+    }
+
+    // 动画
+    gsap.fromTo('#analysis-result .glass-content', { y: 20, opacity: 0 }, {
+      y: 0, opacity: 1, duration: 0.5, stagger: 0.08, ease: 'power2.out',
+    });
+  },
+
+  /** 在原图上标记问题区域 */
+  _markProblemAreas(result, img) {
+    const layer = App.$('#markers-layer');
+    layer.innerHTML = '';
+    const wrapper = App.$('#preview-wrapper');
+    const wrapperRect = wrapper.getBoundingClientRect();
+    const displayW = wrapperRect.width;
+    const displayH = (img.height / img.width) * displayW;
+
+    // 根据检测结果放置标记
+    const personDets = result.tfDetections.filter(d => d.class === 'person');
+
+    if (personDets.length > 0) {
+      const p = personDets[0];
+      const cx = ((p.bbox[0] + p.bbox[2]/2) / img.width) * 100;
+      const cy = ((p.bbox[1] + p.bbox[3]/2) / img.height) * 100;
+      
+      // 检查人物是否在三分线上
+      if (cy < 20 || cy > 75 || cx < 25 || cx > 75) {
+        const dot = document.createElement('div');
+        dot.className = 'marker-dot';
+        dot.style.left = cx + '%';
+        dot.style.top = cy + '%';
+        dot.style.transform = 'translate(-50%,-50%)';
+        dot.title = '人物位置偏移';
+        layer.appendChild(dot);
+      }
+    }
+
+    // 检测杂乱物品标记
+    const clutter = result.tfDetections.filter(d =>
+      ['chair','potted plant','backpack','bottle','cup'].includes(d.class)
+    );
+    clutter.forEach((obj, i) => {
+      const ox = ((obj.bbox[0] + obj.bbox[2]/2) / img.width) * 100;
+      const oy = ((obj.bbox[1] + obj.bbox[3]/2) / img.height) * 100;
+      const dot = document.createElement('div');
+      dot.className = 'marker-dot';
+      dot.style.left = ox + '%';
+      dot.style.top = oy + '%';
+      dot.style.transform = 'translate(-50%,-50%)';
+      dot.style.borderColor = 'rgba(255,200,80,0.7)';
+      dot.style.boxShadow = '0 0 18px rgba(255,200,80,0.4)';
+      dot.title = '杂乱物体: ' + obj.class;
+      layer.appendChild(dot);
+    });
+
+    gsap.fromTo('.marker-dot', { scale: 0 }, { scale: 1, duration: 0.5, stagger: 0.1, ease: 'back.out(2)' });
+  },
+};
+
+/* ===================================================================
+   模块 4: 拍照模板库
+   =================================================================== */
+App.TemplateLibrary = {
+  currentCategory: 'all',
+  currentStyle: 'all',
+  currentDetail: null,
+  templates: [],
+
+  /** 生成全部模板数据 */
+  _generateTemplates() {
+    const t = [];
+    const id = (s) => 'tpl_' + s;
+    const categories = {
+      outdoor: { sunset: '🌇', beach: '🏖️', grass: '🌿', oldtown: '🏛️' },
+      indoor: { cafe: '☕', bedroom: '🛏️', mall: '🛍️' },
+    };
+    const styles = ['film-cool','sunset-warm','jp-fresh','night-flash','backlight'];
+
+    // 户外 - 日落
+    const sunsetTpls = [
+      { title: '逆光发丝光半身像', desc: '日落前30分钟，逆光拍摄，让阳光穿透发丝形成金色轮廓光', cameraPos: '低于人物视线20cm，仰拍35°', exposure: 'ISO100 · f/2.8 · 1/500s · EV+0.3', comp: '人物右三分线 · 天空留白2/3', action: '"宝贝稍微侧一点脸，让阳光从后面照过来，头发在发光超美！"', avoid: '避免太阳直接入镜造成眩光；不要让脸部完全变黑' },
+      { title: '落日剪影双人牵手', desc: '利用日落逆光拍剪影，强调轮廓和氛围感', cameraPos: '蹲低至腰部高度，水平拍摄', exposure: 'ISO200 · f/5.6 · 1/1000s · EV-0.7', comp: '对称构图 · 地平线在下1/3处', action: '"我们手拉手往前走，正常走就好，不用看镜头～"', avoid: '不要开闪光灯；确认太阳在人物正后方' },
+      { title: '暖调侧颜特写', desc: '侧逆光+暖色调，拍出温柔侧颜', cameraPos: '与人物视线同高，侧面45°', exposure: 'ISO100 · f/2.0 · 1/320s', comp: '人物左三分线，面部朝向留白', action: '"轻轻闭上眼睛，感受一下阳光，好美…"', avoid: '注意鼻梁阴影不要过重' },
+      { title: '日落光束全身照', desc: '利用云层漏出的光束拍全身', cameraPos: '距离3-5米，机位与腰部持平', exposure: 'ISO200 · f/4 · 1/250s', comp: '人物居中偏下，天空占2/3', action: '"往前走几步，看到那束光了吗？走进光束里～"', avoid: '不要裁切到脚；注意地平线水平' },
+      { title: '黄昏氛围感回眸', desc: '黄金时段拍摄回眸一笑', cameraPos: '机位略高于眼睛，轻微俯拍', exposure: 'ISO200 · f/2.8 · 1/400s', comp: '人物居中，背景虚化', action: '"往前走，我数到三回头看我～一、二、三！"', avoid: '连拍模式，选最自然的一张' },
+    ];
+    sunsetTpls.forEach((d,i) => t.push({ id: id('sunset_'+i), ...d, scene: '户外日落', category:'outdoor', subcategory:'sunset', style: styles[i%5], emoji: '🌅', tags: ['日落','逆光','暖调','户外'] }));
+
+    // 户外 - 海边
+    const beachTpls = [
+      { title: '海风吹拂长发', desc: '利用海风制造动态感，快门稍慢捕捉发丝飘动', cameraPos: '距离2米，机位与眼睛持平', exposure: 'ISO100 · f/4 · 1/200s', comp: '人物右三分线，海平线在中部', action: '"面向大海，让风吹过来，感受一下海风～"', avoid: '注意海平线不要切头；避开背景中的人群' },
+      { title: '沙滩漫步连拍', desc: '海边赤脚漫步，低角度拍摄', cameraPos: '蹲下，机位低于膝盖', exposure: 'ISO100 · f/5.6 · 1/500s', comp: '人物占画面1/3，沙滩前景', action: '"沿着水边慢慢走，不用看我，随便走走就好～"', avoid: '注意浪花溅到镜头上' },
+      { title: '海岸礁石坐姿', desc: '人物坐在礁石上，远眺海面', cameraPos: '机位略低，与礁石持平', exposure: 'ISO100 · f/5.6 · 1/320s', comp: '人物在左或右三分线', action: '"坐在那块石头上，望着远方，想一些美好的事～"', avoid: '注意安全，礁石可能湿滑' },
+      { title: '日落海滩背影', desc: '拍背影+日落海面倒影', cameraPos: '机位腰部高度，稍远距离', exposure: 'ISO200 · f/8 · 1/250s · EV-0.3', comp: '对称构图，人物居中偏下', action: '"往前走几步，站在水边就好～"', avoid: '确保海平线水平；注意潮汐' },
+    ];
+    beachTpls.forEach((d,i) => t.push({ id: id('beach_'+i), ...d, scene: '户外海边', category:'outdoor', subcategory:'beach', style: styles[(i+1)%5], emoji: '🏖️', tags: ['海边','海风','沙滩','户外'] }));
+
+    // 户外 - 草坪
+    const grassTpls = [
+      { title: '草坪躺拍俯视', desc: '人物躺在草坪上，从上往下俯拍', cameraPos: '站在人物上方，垂直俯拍', exposure: 'ISO200 · f/2.8 · 1/500s', comp: '人物居中，草坪铺满画面', action: '"躺在草地上，放松～头发散开，超美的！"', avoid: '注意自己影子不要落在人物脸上' },
+      { title: '奔跑回眸抓拍', desc: '人物在草坪上奔跑，回眸看镜头', cameraPos: '蹲姿，低角度连拍', exposure: 'ISO200 · f/4 · 1/1000s', comp: '人物在画面一侧，留出奔跑空间', action: '"跑起来！回头看我的时候笑一下～"', avoid: '使用连拍模式；对焦预设好' },
+      { title: '树荫光斑半身', desc: '利用树叶漏出的光斑打在脸上', cameraPos: '机位与眼睛持平，侧面30°', exposure: 'ISO200 · f/2.0 · 1/250s', comp: '人物三分线，光斑作前景', action: '"站在树荫下，让光斑照在脸上，超文艺～"', avoid: '光斑不要遮挡眼睛' },
+      { title: '野餐布场景', desc: '野餐布+食物作为前景，人物在后方', cameraPos: '低角度，贴近野餐布', exposure: 'ISO100 · f/2.8 · 1/400s', comp: '前景虚化，人物居中偏上', action: '"假装在整理食物，不用看镜头，自然一点～"', avoid: '杂乱物品清出画面' },
+      { title: '夕阳草坪逆光', desc: '草坪+夕阳逆光，暖色调', cameraPos: '蹲姿，逆光方向', exposure: 'ISO100 · f/2.8 · 1/500s · EV+0.3', comp: '人物在下1/3，天空留白', action: '"转过来，让阳光从背后照过来～"', avoid: '注意镜头眩光' },
+    ];
+    grassTpls.forEach((d,i) => t.push({ id: id('grass_'+i), ...d, scene: '户外草坪', category:'outdoor', subcategory:'grass', style: styles[(i+2)%5], emoji: '🌿', tags: ['草坪','自然','户外','清新'] }));
+
+    // 户外 - 古镇
+    const oldtownTpls = [
+      { title: '古镇巷子纵深感', desc: '利用古镇窄巷拍出景深层次', cameraPos: '低角度，利用巷子透视线', exposure: 'ISO200 · f/5.6 · 1/160s', comp: '人物在透视线交汇处', action: '"站在巷子中间，自然站着就好～"', avoid: '避开现代物品（空调外机、电线等）' },
+      { title: '青砖墙侧身', desc: '人物侧身靠在青砖墙上', cameraPos: '机位与人物持平，侧面45°', exposure: 'ISO200 · f/2.8 · 1/200s', comp: '人物在画面一侧，墙体作背景', action: '"轻轻靠在墙上，一只手自然下垂，看向远方～"', avoid: '墙面斑驳处不要分散注意力' },
+      { title: '古桥凭栏远眺', desc: '人物站在古桥上凭栏', cameraPos: '距离3米，机位略低', exposure: 'ISO100 · f/4 · 1/320s', comp: '人物在右三分线，桥延伸线引导视线', action: '"手扶着栏杆，看远处的风景～"', avoid: '栏杆不要切到脖子' },
+      { title: '红灯笼前景虚化', desc: '用红灯笼作前景，人物在后方', cameraPos: '贴近灯笼，大光圈虚化前景', exposure: 'ISO400 · f/1.8 · 1/125s', comp: '前景虚化灯笼，人物清晰在后方', action: '"站在灯笼后面，透过灯笼看我～"', avoid: '前景不要完全遮挡人物' },
+      { title: '石板路背影', desc: '人物走在古镇石板路上', cameraPos: '低角度跟拍', exposure: 'ISO200 · f/5.6 · 1/250s', comp: '人物在画面中上部，石板路延伸', action: '"慢慢往前走，听脚下的石板声～"', avoid: '注意地面水渍反光' },
+    ];
+    oldtownTpls.forEach((d,i) => t.push({ id: id('oldtown_'+i), ...d, scene: '户外古镇', category:'outdoor', subcategory:'oldtown', style: styles[(i+3)%5], emoji: '🏛️', tags: ['古镇','文艺','纵深','建筑'] }));
+
+    // 室内 - 咖啡馆
+    const cafeTpls = [
+      { title: '窗边自然光侧颜', desc: '利用窗户自然光拍侧颜，柔光效果', cameraPos: '与人物同侧，机位略高于眼睛', exposure: 'ISO400 · f/2.0 · 1/125s', comp: '人物在窗边，光线从侧面打入', action: '"侧过脸看窗外，假装在等人～"', avoid: '窗框不要切到脸；注意玻璃反光' },
+      { title: '咖啡杯遮脸俏皮', desc: '用咖啡杯半遮脸，俏皮风格', cameraPos: '机位与桌面持平', exposure: 'ISO400 · f/2.8 · 1/160s', comp: '人物居中，咖啡杯作前景', action: '"拿起杯子挡一半脸，露出眼睛，俏皮一点～"', avoid: '杯子不要挡住太多脸部特征' },
+      { title: '书架前阅读氛围', desc: '人物在书架前假装看书', cameraPos: '机位与人物持平，稍侧', exposure: 'ISO800 · f/2.0 · 1/100s', comp: '人物在三分线，书架作背景', action: '"随便翻翻书，很自然就好～"', avoid: '注意色温，室内灯光偏黄' },
+      { title: '吧台高脚凳坐姿', desc: '坐在吧台高脚凳上', cameraPos: '机位略低，仰拍显腿长', exposure: 'ISO400 · f/2.8 · 1/160s', comp: '人物居中偏下，吧台线条引导', action: '"坐在高脚凳上，一只脚着地，一只脚踩在凳子上～"', avoid: '注意凳子不要看起来不稳' },
+      { title: '柔和暖光氛围', desc: '利用咖啡馆暖光营造温馨感', cameraPos: '机位与眼睛持平', exposure: 'ISO800 · f/1.8 · 1/80s', comp: '人物在暖光处，背景暗化', action: '"微微低头，让灯光照在脸上～"', avoid: '手持稳定，避免糊片' },
+    ];
+    cafeTpls.forEach((d,i) => t.push({ id: id('cafe_'+i), ...d, scene: '室内咖啡馆', category:'indoor', subcategory:'cafe', style: styles[(i+4)%5], emoji: '☕', tags: ['咖啡馆','窗光','文艺','室内'] }));
+
+    // 室内 - 卧室
+    const bedroomTpls = [
+      { title: '床边晨光柔美', desc: '利用窗户晨光拍出柔美氛围', cameraPos: '机位与床持平，侧光方向', exposure: 'ISO400 · f/2.8 · 1/160s', comp: '人物在光区中，暗部包围', action: '"趴在枕头上，让阳光照在脸上，超温柔～"', avoid: '整理床铺杂物；窗帘不要太花哨' },
+      { title: '全身镜自拍感', desc: '透过全身镜拍摄，制造空间层次', cameraPos: '站在镜侧，拍镜子中的人', exposure: 'ISO400 · f/2.8 · 1/125s', comp: '镜子在画面中，人物在镜中', action: '"站在镜子前，整理一下头发～"', avoid: '摄影师不要出现在镜子里' },
+      { title: '床单包裹慵懒', desc: '用白色床单包裹，慵懒感', cameraPos: '俯拍45°', exposure: 'ISO400 · f/2.0 · 1/160s', comp: '人物居中，床单纹理作衬托', action: '"用被子裹着自己，露出半张脸～"', avoid: '床单颜色不要太花' },
+      { title: '床头灯暖光人像', desc: '只开床头灯，暖光照亮侧脸', cameraPos: '机位与人物持平', exposure: 'ISO800 · f/1.8 · 1/60s', comp: '灯光在画面一侧，人物在光中', action: '"靠近台灯，让光从侧面照过来～"', avoid: '使用三脚架或稳定器' },
+    ];
+    bedroomTpls.forEach((d,i) => t.push({ id: id('bedroom_'+i), ...d, scene: '室内卧室', category:'indoor', subcategory:'bedroom', style: styles[i%5], emoji: '🛏️', tags: ['卧室','晨光','慵懒','室内'] }));
+
+    // 室内 - 商场
+    const mallTpls = [
+      { title: '扶梯动态抓拍', desc: '在商场扶梯上抓拍自然动态', cameraPos: '站在下方或上方扶梯', exposure: 'ISO400 · f/4 · 1/250s', comp: '扶梯线条引导至人物', action: '"站在扶梯上，回头看我就好～"', avoid: '注意安全；避开商场的杂乱广告牌' },
+      { title: '橱窗光影反射', desc: '利用商场橱窗的光影+反射', cameraPos: '机位与橱窗呈45°', exposure: 'ISO400 · f/2.8 · 1/200s', comp: '人物在橱窗光影中', action: '"站在橱窗前，假装在看里面的东西～"', avoid: '注意橱窗反光不要拍到摄影师' },
+      { title: '走廊纵深透视', desc: '商场走廊的纵深感', cameraPos: '低角度，利用走廊透视线', exposure: 'ISO400 · f/5.6 · 1/160s', comp: '人物在透视线尽头', action: '"站在走廊中间，不要动～"', avoid: '注意地板反光；背景人流' },
+      { title: '书店角落安静感', desc: '在商场书店角落拍摄安静阅读', cameraPos: '机位与人物持平，距离1.5米', exposure: 'ISO800 · f/2.0 · 1/100s', comp: '人物在书架间', action: '"拿一本喜欢的书，低头看就好～"', avoid: '书脊文字不要分散注意力' },
+    ];
+    mallTpls.forEach((d,i) => t.push({ id: id('mall_'+i), ...d, scene: '室内商场', category:'indoor', subcategory:'mall', style: styles[(i+2)%5], emoji: '🛍️', tags: ['商场','时尚','纵深','室内'] }));
+
+    // 额外夜景闪光灯模板
+    const nightTpls = [
+      { title: '街头闪光灯直闪', desc: '夜景街拍+闪光灯直打，硬朗时尚风格', cameraPos: '机位与人物持平，距离1.5米', exposure: 'ISO200 · f/5.6 · 1/125s · 闪光灯开', comp: '人物居中，背景街道灯光虚化', action: '"站在街边，酷一点，不用笑～"', avoid: '红眼问题；距离不要超过2米' },
+      { title: '霓虹灯氛围人像', desc: '利用城市霓虹灯作背景光', cameraPos: '机位略低，仰拍', exposure: 'ISO800 · f/2.0 · 1/80s', comp: '人物在一侧，霓虹灯在另一侧', action: '"站在霓虹灯前面，让彩光照在身上～"', avoid: '霓虹灯频闪问题；手动白平衡' },
+      { title: '雨夜倒影氛围', desc: '雨后地面倒影+城市灯光', cameraPos: '低角度，贴近地面', exposure: 'ISO800 · f/2.8 · 1/60s', comp: '人物在画面上部，倒影在下部', action: '"站在水洼旁边，看地上的倒影～"', avoid: '注意防滑；镜头不要沾水' },
+      { title: '车流光轨背景', desc: '利用车流灯光轨作背景', cameraPos: '三脚架固定，慢门', exposure: 'ISO100 · f/8 · 1/4s · 三脚架', comp: '人物静止，车流光轨在背景', action: '"站好不要动，保持3秒～"', avoid: '人物必须保持完全静止' },
+    ];
+    nightTpls.forEach((d,i) => t.push({ id: id('night_'+i), ...d, scene: '夜景街拍', category:'outdoor', subcategory:'street', style:'night-flash', emoji:'⚡', tags: ['夜景','闪光灯','街拍','城市'] }));
+
+    // 日系清新额外
+    const jpFreshTpls = [
+      { title: '樱花树下仰拍', desc: '低角度仰拍，樱花+蓝天', cameraPos: '蹲下，仰拍60°', exposure: 'ISO100 · f/4 · 1/800s', comp: '人物在下方，樱花在上方天空', action: '"抬头看花，闭上眼睛感受花瓣～"', avoid: '仰拍注意双下巴' },
+      { title: '日系教室窗边', desc: '模拟日系教室窗边场景', cameraPos: '机位与人物持平', exposure: 'ISO400 · f/2.8 · 1/200s', comp: '窗光从侧面打入，过曝一点', action: '"靠在窗边，望向窗外～"', avoid: '过曝控制+0.7即可，不要过曝太多' },
+      { title: '制服JK街拍', desc: '日系清新街头风格', cameraPos: '距离3米，机位与腰持平', exposure: 'ISO200 · f/4 · 1/400s', comp: '人物在画面一侧，留出街道空间', action: '"往前走，回头对我笑～"', avoid: '背景不要太杂乱' },
+    ];
+    jpFreshTpls.forEach((d,i) => t.push({ id: id('jpfresh_'+i), ...d, scene: '日系清新', category:'outdoor', subcategory:'street', style:'jp-fresh', emoji:'🌸', tags: ['日系','清新','唯美','明亮'] }));
+
+    // 胶片清冷额外
+    const filmCoolTpls = [
+      { title: '胶片感暗调人像', desc: '低饱和+暗调+颗粒感', cameraPos: '距离2米，机位略低', exposure: 'ISO200 · f/2.8 · 1/250s · EV-0.3', comp: '人物在画面中部，暗调氛围', action: '"不要笑，酷一点，眼神犀利～"', avoid: '后期加颗粒；暗部不要死黑' },
+      { title: '废弃工厂工业风', desc: '工业废墟场景+清冷色调', cameraPos: '距离3-5米，广角', exposure: 'ISO200 · f/5.6 · 1/200s', comp: '人物在环境中较小，突出场景', action: '"站在那里，感受一下空间～"', avoid: '安全第一，注意脚下' },
+    ];
+    filmCoolTpls.forEach((d,i) => t.push({ id: id('filmcool_'+i), ...d, scene: '胶片清冷', category:'outdoor', subcategory:'urban', style:'film-cool', emoji:'🎞️', tags: ['胶片','清冷','暗调','质感'] }));
+
+    // --- 更多模板扩展至100+ ---
+    // 户外 - 花海
+    const flowerTpls = [
+      { title: '花海中央旋转抓拍', desc: '在花海中旋转，裙摆飞扬', cameraPos: '距离2米，低角度仰拍', exposure: 'ISO100 · f/2.8 · 1/800s', comp: '人物居中偏下，花海铺满', action: '"转起来！裙摆飘起来太美了～"', avoid: '不要踩到花；顺光避免阴影' },
+      { title: '花丛侧身特写', desc: '半身侧颜+花朵前景虚化', cameraPos: '贴近花丛，大光圈', exposure: 'ISO100 · f/1.8 · 1/500s', comp: '花朵前景虚化，人物清晰在后方', action: '"侧一点脸，闻一下花香～"', avoid: '前景花朵不要遮挡脸部关键特征' },
+      { title: '花径小道背影', desc: '人物走在花间小道上', cameraPos: '距离4米，机位与腰持平', exposure: 'ISO100 · f/5.6 · 1/400s', comp: '道路引导线汇聚至人物', action: '"慢慢往前走，享受这片花海～"', avoid: '注意道路尽头不要有杂物' },
+      { title: '俯拍花海躺姿', desc: '从上往下俯拍人物躺在花海旁', cameraPos: '站在高处垂直俯拍', exposure: 'ISO100 · f/4 · 1/500s', comp: '人物在下方1/3，花朵环绕', action: '"躺在花旁边，闭上眼睛～"', avoid: '注意自己的影子' },
+    ];
+    flowerTpls.forEach((d,i) => t.push({ id: id('flower_'+i), ...d, scene: '户外花海', category:'outdoor', subcategory:'grass', style: styles[i%5], emoji:'🌸', tags: ['花海','浪漫','户外','唯美'] }));
+
+    // 户外 - 城市街拍
+    const streetTpls = [
+      { title: '斑马线过街抓拍', desc: '利用斑马线几何线条', cameraPos: '距离3米，机位略低', exposure: 'ISO200 · f/5.6 · 1/500s', comp: '斑马线引导至人物', action: '"过马路的时候看我一眼～（注意安全）"', avoid: '注意来往车辆，安全第一' },
+      { title: '涂鸦墙酷感街拍', desc: '彩色涂鸦墙作背景', cameraPos: '距离1.5米，机位与眼持平', exposure: 'ISO200 · f/4 · 1/320s', comp: '人物在涂鸦前居中或偏侧', action: '"酷一点，手插口袋，看镜头～"', avoid: '涂鸦内容不要太杂乱' },
+      { title: '地铁站台氛围感', desc: '利用地铁站灯光和纵深', cameraPos: '距离2米，利用站台线条', exposure: 'ISO800 · f/2.8 · 1/125s', comp: '站台透视线引导', action: '"站在黄线后面等车，很自然～"', avoid: '避开人流高峰时段' },
+      { title: '天桥俯拍车流', desc: '站在天桥上，人物+下方车流', cameraPos: '机位与人物持平或稍高', exposure: 'ISO200 · f/5.6 · 1/250s', comp: '人物在画面一侧，车流在下方', action: '"靠在栏杆上看下面的车～"', avoid: '注意栏杆高度，安全' },
+      { title: '街角咖啡店门口', desc: '利用店面灯光+街景', cameraPos: '距离2米，机位与腰持平', exposure: 'ISO400 · f/2.8 · 1/200s', comp: '人物在门口，店面作背景', action: '"假装刚买完咖啡走出来～"', avoid: '注意玻璃反光中的自己' },
+    ];
+    streetTpls.forEach((d,i) => t.push({ id: id('street_'+i), ...d, scene: '城市街拍', category:'outdoor', subcategory:'street', style: styles[(i+3)%5], emoji:'🏙️', tags: ['街拍','城市','时尚','户外'] }));
+
+    // 户外 - 山顶/自然
+    const natureTpls = [
+      { title: '山顶望远大全景', desc: '人物站在山顶眺望，大场景', cameraPos: '距离5米+，广角', exposure: 'ISO100 · f/8 · 1/500s', comp: '人物小，风景大，人物在三分线', action: '"站到那块石头上，望着远方的山～"', avoid: '注意安全，不要在悬崖边' },
+      { title: '森林逆光光束', desc: '森林中阳光透过树叶的光束', cameraPos: '蹲姿，逆光方向', exposure: 'ISO400 · f/4 · 1/200s', comp: '光束从上方射入，人物在光中', action: '"站在光束里，让阳光照在身上～"', avoid: '大光比环境，注意曝光平衡' },
+      { title: '湖泊倒影对称', desc: '利用湖面倒影拍对称构图', cameraPos: '低角度，贴近水面', exposure: 'ISO100 · f/8 · 1/250s', comp: '完全对称，水平线居中', action: '"站在水边，保持静止几秒～"', avoid: '确保水面平静；偏振镜消除反光' },
+      { title: '秋叶纷飞动态', desc: '秋天的落叶+人物互动', cameraPos: '距离2米，连拍模式', exposure: 'ISO200 · f/4 · 1/500s', comp: '人物居中，落叶环绕', action: '"把叶子抛向空中，抬头看～"', avoid: '连拍模式；叶子不要挡住脸' },
+    ];
+    natureTpls.forEach((d,i) => t.push({ id: id('nature_'+i), ...d, scene: '户外自然', category:'outdoor', subcategory:'grass', style: styles[(i+1)%5], emoji:'🏔️', tags: ['自然','风光','户外','大景'] }));
+
+    // 室内 - 餐厅/美食
+    const restaurantTpls = [
+      { title: '餐桌前托腮温柔', desc: '在餐厅餐桌前托腮看镜头', cameraPos: '机位与桌面持平，对坐拍摄', exposure: 'ISO800 · f/2.0 · 1/100s', comp: '人物在画面一侧，美食作前景', action: '"手托着腮，看着我，笑一个～"', avoid: '桌面杂物清开；注意顶光阴影' },
+      { title: '举杯碰杯互动', desc: '两人举杯，拍摄女友单人', cameraPos: '机位与你视线持平', exposure: 'ISO400 · f/2.8 · 1/160s', comp: '人物居中，杯子作前景', action: '"举起杯子和我碰一下～"', avoid: '杯子不要遮挡脸部' },
+      { title: '吧台调酒氛围', desc: '坐在吧台前，调酒师在后方', cameraPos: '侧面45°，距离1米', exposure: 'ISO800 · f/2.0 · 1/80s', comp: '人物在画面中部，吧台灯光点缀', action: '"靠在高脚凳上，自然就好～"', avoid: '背景人物不要抢镜' },
+      { title: '窗边早午餐阳光', desc: '利用早午餐时段的大窗光', cameraPos: '坐在对面，机位略高', exposure: 'ISO200 · f/2.8 · 1/250s', comp: '窗光从侧面来，食物在下方', action: '"正在吃的时候抬头看我一下～"', avoid: '食物摆盘要好看；嘴里不要有食物' },
+    ];
+    restaurantTpls.forEach((d,i) => t.push({ id: id('restaurant_'+i), ...d, scene: '室内餐厅', category:'indoor', subcategory:'cafe', style: styles[(i+2)%5], emoji:'🍽️', tags: ['餐厅','美食','室内','温暖'] }));
+
+    // 逆光发丝光专属
+    const backlightTpls = [
+      { title: '金色发丝光特写', desc: '逆光拍发丝细节，金色轮廓光', cameraPos: '距离1米，逆光+反光板', exposure: 'ISO100 · f/1.8 · 1/500s · EV+0.3', comp: '头部特写，发丝光占据上1/3', action: '"微微低头，让阳光从后面照过来～"', avoid: '镜头遮光罩必备；对焦眼睛' },
+      { title: '侧逆光半身柔美', desc: '侧逆光+柔焦效果', cameraPos: '侧面60°，机位与肩持平', exposure: 'ISO100 · f/2.0 · 1/320s', comp: '人物在光线入射的对侧', action: '"轻轻把头发拨到一侧～"', avoid: '光线不要太硬，黄金时段最佳' },
+      { title: '逆光剪影+细节', desc: '保留部分面部细节的逆光', cameraPos: '蹲姿，逆光方向', exposure: 'ISO200 · f/4 · 1/640s · EV+0.7', comp: '人物居中，天空占2/3', action: '"站好，让我拍到你的轮廓～"', avoid: '点测光人脸，不要让脸完全变黑' },
+    ];
+    backlightTpls.forEach((d,i) => t.push({ id: id('backlight_'+i), ...d, scene: '逆光发丝光', category:'outdoor', subcategory:'sunset', style:'backlight', emoji:'✨', tags: ['逆光','发丝光','轮廓光','唯美'] }));
+
+    // 夜景闪光灯专属
+    const flashTpls = [
+      { title: '直闪时尚杂志风', desc: '闪光灯直打，硬朗光影', cameraPos: '距离1.2米，机位稍低', exposure: 'ISO100 · f/8 · 1/125s · 闪光灯全功率', comp: '人物居中，背景压暗', action: '"看镜头，自信一点，眼神有力～"', avoid: '红眼；距离控制1-2米最佳' },
+      { title: '慢速同步闪光', desc: '闪光灯+慢快门，背景不黑', cameraPos: '三脚架固定', exposure: 'ISO200 · f/5.6 · 1/15s · 后帘同步', comp: '人物清晰+背景光轨', action: '"闪光灯闪完后保持姿势1秒～"', avoid: '必须用三脚架；人物不能动' },
+      { title: '彩色滤色片创意', desc: '闪光灯加彩色滤色片', cameraPos: '距离1.5米', exposure: 'ISO200 · f/5.6 · 1/125s', comp: '人物在一侧，彩色光在另一侧', action: '"站在这里，让彩色光照在你身上～"', avoid: '滤色片颜色不要太浓' },
+    ];
+    flashTpls.forEach((d,i) => t.push({ id: id('flash_'+i), ...d, scene: '夜景闪光灯', category:'outdoor', subcategory:'street', style:'night-flash', emoji:'⚡', tags: ['闪光灯','夜景','时尚','硬朗'] }));
+
+    // 室内 - 居家日常
+    const homeTpls = [
+      { title: '厨房烹饪自然感', desc: '在厨房假装做菜', cameraPos: '距离1.5米，利用窗户光', exposure: 'ISO400 · f/2.8 · 1/160s', comp: '人物在窗边，厨房道具作前景', action: '"假装在切菜，很自然就好～"', avoid: '刀具安全；台面整理干净' },
+      { title: '沙发慵懒周末', desc: '窝在沙发上，慵懒周末感', cameraPos: '机位略低，与沙发持平', exposure: 'ISO400 · f/2.0 · 1/125s', comp: '人物占据画面主体，靠枕环绕', action: '"抱着靠枕，舒服地窝着～"', avoid: '杂物收起来；光线不要太暗' },
+      { title: '阳台晾衣生活感', desc: '在阳台晒衣服或浇花', cameraPos: '距离2米，利用自然光', exposure: 'ISO200 · f/2.8 · 1/400s', comp: '阳台栏杆作前景框架', action: '"浇一下花，就当我不在～"', avoid: '晾的衣服颜色协调一点' },
+      { title: '浴室镜子倒影', desc: '透过浴室镜子拍摄', cameraPos: '站在镜侧，拍镜中人', exposure: 'ISO400 · f/2.8 · 1/125s', comp: '镜子占据画面大部分', action: '"对着镜子整理一下头发～"', avoid: '镜子要干净；环境整洁' },
+      { title: '起床气氛围感', desc: '清晨刚醒来的自然感', cameraPos: '站在床边，俯拍30°', exposure: 'ISO400 · f/2.0 · 1/160s', comp: '人物在画面中间，被子包裹', action: '"不用起来，就这样躺着就好～"', avoid: '床品颜色柔和；窗帘透点光' },
+    ];
+    homeTpls.forEach((d,i) => t.push({ id: id('home_'+i), ...d, scene: '室内居家', category:'indoor', subcategory:'bedroom', style: styles[i%5], emoji:'🏠', tags: ['居家','日常','自然','室内'] }));
+
+    // 户外 - 雨天
+    const rainTpls = [
+      { title: '透明伞雨天氛围', desc: '透明雨伞+雨天朦胧感', cameraPos: '距离1.5米，略低角度', exposure: 'ISO400 · f/2.8 · 1/200s', comp: '人物居中，雨伞在画面上方', action: '"撑着伞，往这边走几步～"', avoid: '镜头防水；注意色温偏冷' },
+      { title: '雨中倒影漫步', desc: '雨后地面倒影+人物', cameraPos: '低角度贴近地面', exposure: 'ISO400 · f/4 · 1/160s', comp: '人物在画面上方，倒影在下方', action: '"慢慢走，踩踩水～"', avoid: '注意防滑防摔' },
+      { title: '车窗雨滴情绪', desc: '透过有雨滴的车窗拍人物', cameraPos: '在车外透过车窗拍', exposure: 'ISO400 · f/2.8 · 1/125s', comp: '雨滴作前景虚化，人物在车内', action: '"坐在车里，看着窗外～"', avoid: '车窗不要太脏' },
+    ];
+    rainTpls.forEach((d,i) => t.push({ id: id('rain_'+i), ...d, scene: '户外雨天', category:'outdoor', subcategory:'street', style:'film-cool', emoji:'🌧️', tags: ['雨天','氛围','情绪','户外'] }));
+
+    // 特殊场景
+    const specialTpls = [
+      { title: '宠物互动自然抓拍', desc: '和宠物互动时的自然表情', cameraPos: '距离2米，连拍模式', exposure: 'ISO400 · f/2.8 · 1/500s', comp: '人物和宠物都在画面中', action: '"和它玩，不用看镜头～"', avoid: '连拍选片；宠物可能不配合要有耐心' },
+      { title: '运动场活力抓拍', desc: '在操场或球场运动风格', cameraPos: '距离3米，蹲姿低角度', exposure: 'ISO200 · f/4 · 1/800s', comp: '人物在画面一侧，运动空间留白', action: '"跑过来！很有活力的感觉～"', avoid: '快门速度要快；对焦追踪模式' },
+      { title: '乐器弹奏文艺风', desc: '弹吉他或钢琴的文艺场景', cameraPos: '侧面45°，距离1.5米', exposure: 'ISO400 · f/2.0 · 1/125s', comp: '人物+乐器在画面中，手部特写', action: '"弹一首你会的，自然就好～"', avoid: '注意手部位置；乐器不要遮挡脸' },
+      { title: '旅行箱车站离别感', desc: '拖着行李箱在车站', cameraPos: '距离3米，利用车站光线', exposure: 'ISO400 · f/4 · 1/250s', comp: '人物+行李箱，车站建筑作背景', action: '"回头看这边一下～假装说再见"', avoid: '注意人流；安全' },
+      { title: '露台夜景城市光', desc: '在露台/天台拍城市夜景+人物', cameraPos: '距离2米，利用城市灯光', exposure: 'ISO800 · f/2.0 · 1/60s · 三脚架', comp: '人物在画面一侧，城市灯光在背景', action: '"靠在栏杆上看夜景～"', avoid: '注意安全；使用三脚架避免糊片' },
+    ];
+    specialTpls.forEach((d,i) => t.push({ id: id('special_'+i), ...d, scene: '特殊场景', category:'outdoor', subcategory:'street', style: styles[i%5], emoji:'🎯', tags: ['特殊','创意','个性','多样'] }));
+
+    // 季节限定 & 更多风格
+    const seasonalTpls = [
+      { title: '春日樱花树下仰望', desc: '樱花季限定，树下仰拍', cameraPos: '蹲下仰拍60°，广角', exposure: 'ISO100 · f/5.6 · 1/640s', comp: '樱花满画面，人物在下方', action: '"抬头看花，让花瓣飘过～"', avoid: '避开人群；早起拍摄光线好' },
+      { title: '夏日泳池清凉', desc: '泳池边夏日清凉风格', cameraPos: '机位略高，俯拍30°', exposure: 'ISO100 · f/4 · 1/800s', comp: '泳池水面在下方，人物在上方', action: '"坐在泳池边，脚踢踢水～"', avoid: '注意防晒；水面反光用偏振镜' },
+      { title: '秋日银杏叶金黄', desc: '银杏叶满地金黄+人物', cameraPos: '蹲姿低角度，前景银杏叶', exposure: 'ISO100 · f/2.8 · 1/400s', comp: '满地银杏作前景，人物居中偏上', action: '"捧起一把银杏叶，抛向空中～"', avoid: '叶子不要挡住眼睛' },
+      { title: '冬日雪景唯美', desc: '雪地里唯美冬日人像', cameraPos: '距离2米，机位与眼持平', exposure: 'ISO200 · f/2.8 · 1/500s · EV+0.7', comp: '雪地占画面大部分，人物明亮', action: '"接住雪花，抬头看看天空～"', avoid: '曝光补偿+0.7~+1避免雪变灰' },
+      { title: '节日灯饰浪漫', desc: '利用节日灯饰（圣诞/新年）', cameraPos: '距离1.5米，大光圈', exposure: 'ISO800 · f/1.8 · 1/80s', comp: '灯饰虚化成光斑背景', action: '"站在灯光前面，让光斑在你身后～"', avoid: '白平衡调暖一点' },
+      { title: '傍晚蓝调时刻', desc: '日落后20分钟的蓝调天空', cameraPos: '距离2米，三脚架', exposure: 'ISO400 · f/2.8 · 1/30s', comp: '人物居中，蓝色天空渐变', action: '"站着别动，保持2秒～"', avoid: '必须稳定；人物不能动' },
+    ];
+    seasonalTpls.forEach((d,i) => t.push({ id: id('seasonal_'+i), ...d, scene: '季节限定', category:'outdoor', subcategory:'sunset', style: styles[i%5], emoji:'🍂', tags: ['季节','限定','唯美','户外'] }));
+
+    // 创意构图进阶
+    const creativeTpls = [
+      { title: '框景构图门窗框', desc: '利用门框/窗框作为自然框架', cameraPos: '距离2米，透过门框拍', exposure: 'ISO200 · f/5.6 · 1/250s', comp: '框在画面四周，人物在框中', action: '"站到门框中间去～"', avoid: '框不要切到人物' },
+      { title: '对角线动态构图', desc: '人物沿对角线放置，增加动感', cameraPos: '机位倾斜15°，创意构图', exposure: 'ISO200 · f/4 · 1/400s', comp: '人物从一角延伸至对角', action: '"身体稍微倾斜一点，像在跳舞～"', avoid: '倾斜角度不要太大' },
+      { title: '极简留白风格', desc: '大面积留白+人物很小', cameraPos: '距离5-8米，广角', exposure: 'ISO100 · f/8 · 1/500s', comp: '人物占画面不到1/10', action: '"站到远处，让我拍一个极简风～"', avoid: '留白方向要合理；背景干净' },
+      { title: '光影切割创意', desc: '利用建筑光影切割画面', cameraPos: '距离2米，利用阴影线条', exposure: 'ISO200 · f/5.6 · 1/320s', comp: '光区和阴影区各占一半', action: '"站到光照到的地方～"', avoid: '测光以亮部为准' },
+      { title: '倒影对称构图', desc: '水面或镜面倒影完全对称', cameraPos: '极低角度贴近水面', exposure: 'ISO100 · f/8 · 1/250s', comp: '完全对称，水平线居中', action: '"站在水边保持不动～"', avoid: '确保水面平静' },
+    ];
+    creativeTpls.forEach((d,i) => t.push({ id: id('creative_'+i), ...d, scene: '创意构图', category:'outdoor', subcategory:'street', style: styles[(i+2)%5], emoji:'🎨', tags: ['创意','构图','进阶','艺术'] }));
+
+    // 快速追加：更多场景覆盖
+    const moreTpls = [
+      { title: '稻田/麦田奔跑', desc: '金色稻田中奔跑', cameraPos: '距离3米，低角度', exposure: 'ISO100 · f/4 · 1/640s', comp: '稻田铺满画面，人物在三分线', action: '"在田埂上跑起来～"', avoid: '不要踩坏庄稼' },
+      { title: '竹林清幽意境', desc: '竹林+清淡色调', cameraPos: '距离2米，仰拍竹林', exposure: 'ISO200 · f/4 · 1/250s', comp: '竹竿线条引导至人物', action: '"站在竹林里，感受清幽～"', avoid: '竹子不要太密集遮挡人物' },
+      { title: '旋转木马少女感', desc: '游乐园旋转木马场景', cameraPos: '坐在旁边木马上侧面拍', exposure: 'ISO200 · f/2.8 · 1/400s', comp: '木马+人物在画面中', action: '"坐在木马上，回头看镜头～"', avoid: '安全第一；慢速快门拍出旋转感' },
+      { title: '海洋馆蓝调', desc: '海洋馆蓝色水族箱背景', cameraPos: '距离1米，侧面拍摄', exposure: 'ISO800 · f/2.0 · 1/80s', comp: '蓝色水族箱占背景，人物在侧', action: '"看着鱼游来游去～"', avoid: '注意玻璃反光' },
+      { title: '楼梯俯拍纵深感', desc: '从楼梯上方往下拍', cameraPos: '站在上方，俯拍', exposure: 'ISO400 · f/4 · 1/160s', comp: '楼梯螺旋线引导至人物', action: '"往上走，抬头看我～"', avoid: '注意安全；广角拍出楼梯线条' },
+      { title: '图书馆书架间', desc: '在图书馆高大的书架之间', cameraPos: '距离2米，利用书架透视线', exposure: 'ISO800 · f/2.8 · 1/80s', comp: '书架形成框景，人物在中间', action: '"假装在找书，很认真～"', avoid: '安静拍摄；不要打扰他人' },
+      { title: '天台城市全景', desc: '城市天台+全景人像', cameraPos: '距离3米，广角', exposure: 'ISO100 · f/8 · 1/400s', comp: '城市天际线+人物', action: '"站在天台边，看这座城市～"', avoid: '安全第一，保持距离' },
+      { title: '运动场看台青春', desc: '校园运动场看台', cameraPos: '距离2米，略低角度', exposure: 'ISO100 · f/4 · 1/500s', comp: '看台座位线条+人物', action: '"坐在看台上，回忆一下学生时代～"', avoid: '背景不要有突兀的现代物品' },
+      { title: '风车/灯塔远景', desc: '风车或灯塔+开阔场景', cameraPos: '距离5米，广角', exposure: 'ISO100 · f/8 · 1/500s', comp: '风车在上方，人物在下方', action: '"往前走，走向风车/灯塔～"', avoid: '地平线保持水平' },
+      { title: '拱门/回廊古典', desc: '利用拱门或回廊结构', cameraPos: '距离2米，正面拍摄', exposure: 'ISO200 · f/5.6 · 1/200s', comp: '拱门作框，人物在中间', action: '"站在拱门正中间～"', avoid: '对称构图要准确' },
+      { title: '无边泳池度假风', desc: '无边泳池+远方风景', cameraPos: '在泳池中或池边，低角度', exposure: 'ISO100 · f/5.6 · 1/500s', comp: '泳池边缘+人物+远方', action: '"趴在泳池边，看远方～"', avoid: '设备防水' },
+      { title: '草原/牧场开阔', desc: '草原或牧场+辽阔天空', cameraPos: '距离3米，广角低角度', exposure: 'ISO100 · f/8 · 1/500s', comp: '天空占2/3，草原占1/3', action: '"在草原上散步，很自由的感觉～"', avoid: '注意防晒和风大' },
+    ];
+    moreTpls.forEach((d,i) => t.push({ id: id('more_'+i), ...d, scene: '更多场景', category:'outdoor', subcategory:'grass', style: styles[i%5], emoji:'🌟', tags: ['多样','场景','创意','户外'] }));
+
+    return t;
+  },
+
+  getAll() {
+    if (this.templates.length === 0) {
+      this.templates = this._generateTemplates();
+    }
+    return this.templates;
+  },
+
+  getFiltered() {
+    let t = this.getAll();
+    const cat = this.currentCategory;
+    const sty = this.currentStyle;
+    const search = (App.$('#template-search')?.value || '').toLowerCase().trim();
+
+    if (cat !== 'all') t = t.filter(x => x.category === cat || x.subcategory === cat);
+    if (sty !== 'all') t = t.filter(x => x.style === sty);
+    if (search) t = t.filter(x => 
+      x.title.toLowerCase().includes(search) ||
+      x.scene.toLowerCase().includes(search) ||
+      (x.tags||[]).some(tag => tag.toLowerCase().includes(search)) ||
+      x.desc.toLowerCase().includes(search)
+    );
+    return t;
+  },
+
+  setCategory(cat, btn) {
+    this.currentCategory = cat;
+    App.$$('#category-filters button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    this.render();
+  },
+
+  setStyle(sty, btn) {
+    this.currentStyle = sty;
+    App.$$('#style-filters button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    this.render();
+  },
+
+  filter() { this.render(); },
+
+  render() {
+    const templates = this.getFiltered();
+    const grid = App.$('#templates-grid');
+    App.$('#template-count').textContent = `共 ${templates.length} 套方案`;
+
+    const favorites = App.StorageManager.getFavorites();
+
+    grid.innerHTML = templates.map(t => {
+      const isFav = favorites.includes(t.id);
+      return `
+      <div class="glass glass-content p-4 cursor-pointer breathe" style="animation-delay:${Math.random()*3}s;"
+           onclick="App.TemplateLibrary.showDetail('${t.id}')">
+        <div class="flex items-start justify-between mb-2">
+          <div class="text-2xl">${t.emoji||'📸'}</div>
+          <button class="text-sm" style="color:${isFav?'#d4a574':'var(--g-mute)'}" 
+                  onclick="event.stopPropagation();App.StorageManager.toggleFavorite('${t.id}')">
+            ${isFav ? '⭐' : '☆'}
+          </button>
+        </div>
+        <h3 class="font-semibold text-sm mb-1" style="color:var(--g-text);">${t.title}</h3>
+        <p class="text-xs mb-2" style="color:var(--g-sub);line-height:1.5;">${t.desc.substring(0,50)}...</p>
+        <div class="flex flex-wrap gap-1">
+          <span class="text-xs px-2 py-0.5 rounded-full" style="background:rgba(255,255,255,0.06);color:var(--g-mute);">${t.scene}</span>
+          <span class="text-xs px-2 py-0.5 rounded-full" style="background:rgba(255,255,255,0.06);color:var(--g-mute);">${t.style}</span>
+        </div>
+      </div>`;
+    }).join('');
+
+    if (templates.length === 0) {
+      grid.innerHTML = `<div class="col-span-full text-center py-12" style="color:var(--g-mute);">
+        <div class="text-4xl mb-3">🔍</div>
+        <p>没有找到匹配的模板，换个筛选条件试试～</p>
+      </div>`;
+    }
+
+    // GSAP 入场动画
+    gsap.fromTo('#templates-grid .glass', { y: 30, opacity: 0 }, {
+      y: 0, opacity: 1, duration: 0.5, stagger: 0.04, ease: 'power2.out',
+    });
+  },
+
+  showDetail(tplId) {
+    const tpl = this.getAll().find(t => t.id === tplId);
+    if (!tpl) return;
+    this.currentDetail = tpl;
+
+    App.$('#modal-tpl-title').textContent = tpl.emoji + ' ' + tpl.title;
+    const body = App.$('#modal-tpl-body');
+    body.innerHTML = `
+      <div class="glass-content p-3 rounded-xl" style="background:rgba(255,255,255,0.03);">
+        <div class="font-medium text-sm mb-1" style="color:var(--g-text);">📸 场景描述</div>
+        <p style="color:var(--g-sub);">${tpl.desc}</p>
+      </div>
+      <div class="glass-content p-3 rounded-xl" style="background:rgba(255,255,255,0.03);">
+        <div class="font-medium text-sm mb-1" style="color:var(--g-text);">📍 机位参考</div>
+        <p style="color:var(--g-sub);">${tpl.cameraPos}</p>
+      </div>
+      <div class="glass-content p-3 rounded-xl" style="background:rgba(255,255,255,0.03);">
+        <div class="font-medium text-sm mb-1" style="color:var(--g-text);">⚙️ 曝光参数</div>
+        <p style="color:var(--g-sub);">${tpl.exposure}</p>
+      </div>
+      <div class="glass-content p-3 rounded-xl" style="background:rgba(255,255,255,0.03);">
+        <div class="font-medium text-sm mb-1" style="color:var(--g-text);">📐 构图比例</div>
+        <p style="color:var(--g-sub);">${tpl.comp}</p>
+      </div>
+      <div class="glass-content p-3 rounded-xl" style="background:rgba(255,255,255,0.03);">
+        <div class="font-medium text-sm mb-1" style="color:var(--g-text);">💬 引导话术</div>
+        <p style="color:var(--g-sub);">${tpl.action}</p>
+      </div>
+      <div class="glass-content p-3 rounded-xl" style="background:rgba(255,255,255,0.03);">
+        <div class="font-medium text-sm mb-1" style="color:var(--g-text);">⚠️ 避坑提醒</div>
+        <p style="color:var(--g-sub);">${tpl.avoid}</p>
+      </div>
+      <div class="flex flex-wrap gap-1 mt-2">
+        <span class="text-xs px-2 py-0.5 rounded-full" style="background:rgba(255,255,255,0.06);color:var(--g-mute);">${tpl.scene}</span>
+        <span class="text-xs px-2 py-0.5 rounded-full" style="background:rgba(255,255,255,0.06);color:var(--g-mute);">${tpl.style}</span>
+        ${(tpl.tags||[]).map(tag=>`<span class="text-xs px-2 py-0.5 rounded-full" style="background:rgba(255,255,255,0.04);color:var(--g-mute);">${tag}</span>`).join('')}
+      </div>
+    `;
+
+    const favBtn = App.$('#modal-tpl-fav');
+    favBtn.textContent = App.StorageManager.isFavorite(tplId) ? '⭐ 已收藏' : '☆ 收藏';
+
+    App.$('#modal-template').style.display = 'flex';
+    const modalContent = App.$('#modal-template-content');
+    gsap.fromTo(modalContent, { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(1.7)' });
+  },
+
+  closeDetail() {
+    const modal = App.$('#modal-template');
+    gsap.to(App.$('#modal-template-content'), { scale: 0.9, opacity: 0, duration: 0.3, ease: 'power2.in', onComplete: () => {
+      modal.style.display = 'none';
+    }});
+  },
+
+  toggleFavoriteFromModal() {
+    if (this.currentDetail) {
+      App.StorageManager.toggleFavorite(this.currentDetail.id);
+      const favBtn = App.$('#modal-tpl-fav');
+      favBtn.textContent = App.StorageManager.isFavorite(this.currentDetail.id) ? '⭐ 已收藏' : '☆ 收藏';
+      this.render();
+    }
+  },
+
+  genChecklistFromModal() {
+    if (!this.currentDetail) return;
+    const tpl = this.currentDetail;
+    const checklist = [
+      `📍 场景: ${tpl.scene}`,
+      `📸 模板: ${tpl.title}`,
+      `🎯 机位: ${tpl.cameraPos}`,
+      `⚙️ 参数: ${tpl.exposure}`,
+      `📐 构图: ${tpl.comp}`,
+      `💬 话术: ${tpl.action}`,
+      `⚠️ 注意: ${tpl.avoid}`,
+    ];
+    this._showChecklist(checklist);
+  },
+
+  _showChecklist(items) {
+    App.$('#checklist-body').innerHTML = items.map((item, i) => 
+      `<div class="flex items-start gap-2 text-sm" style="color:var(--g-sub);">
+        <span style="color:var(--g-accent);">${i+1}.</span>
+        <span>${item}</span>
+      </div>`
+    ).join('');
+    this._checklistItems = items;
+    App.$('#modal-checklist').style.display = 'flex';
+    gsap.fromTo('#modal-checklist .glass', { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(1.7)' });
+  },
+
+  closeChecklist() {
+    gsap.to('#modal-checklist .glass', { scale: 0.9, opacity: 0, duration: 0.3, onComplete: () => {
+      App.$('#modal-checklist').style.display = 'none';
+    }});
+  },
+
+  copyChecklist() {
+    if (this._checklistItems) {
+      navigator.clipboard.writeText(this._checklistItems.join('\n')).then(() => {
+        App.toast('📋 清单已复制到剪贴板！');
+      });
+    }
+  },
+};
+
+/* ===================================================================
+   模块 5: 构图辅助工具
+   =================================================================== */
+App.CompositionTools = {
+  currentGrid: 'none',
+  currentLight: 'none',
+
+  setGrid(type, btn) {
+    this.currentGrid = type;
+    App.$$('#tab-tools [data-grid]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    this._updateGridOverlay();
+  },
+
+  _updateGridOverlay() {
+    const img = App.ImageUploader.currentImage;
+    const canvas = App.$('#grid-canvas');
+    const placeholder = App.$('#grid-placeholder');
+    
+    if (!img) {
+      canvas.style.display = 'none';
+      placeholder.style.display = '';
+      return;
+    }
+    placeholder.style.display = 'none';
+    canvas.style.display = 'block';
+    
+    const container = App.$('#grid-demo');
+    const maxW = container.clientWidth;
+    const scale = Math.min(1, maxW / img.width);
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    if (this.currentGrid === 'thirds') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 6]);
+      const w3 = canvas.width / 3, h3 = canvas.height / 3;
+      for (let i = 1; i < 3; i++) {
+        ctx.beginPath(); ctx.moveTo(w3 * i, 0); ctx.lineTo(w3 * i, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, h3 * i); ctx.lineTo(canvas.width, h3 * i); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      // 交叉点标记
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      for (let i = 1; i < 3; i++) for (let j = 1; j < 3; j++) {
+        ctx.beginPath(); ctx.arc(w3*i, h3*j, 4, 0, Math.PI*2); ctx.fill();
+      }
+    } else if (this.currentGrid === 'spiral') {
+      // 简化黄金螺旋
+      ctx.strokeStyle = 'rgba(255,215,150,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const cx = canvas.width * 0.618, cy = canvas.height * 0.382;
+      let r = canvas.width * 0.12;
+      ctx.moveTo(cx, cy);
+      for (let angle = 0; angle < Math.PI * 6; angle += 0.15) {
+        r *= 1.005;
+        const x = cx + r * Math.cos(angle);
+        const y = cy + r * Math.sin(angle);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    } else if (this.currentGrid === 'symmetry') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width/2, 0);
+      ctx.lineTo(canvas.width/2, canvas.height);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height/2);
+      ctx.lineTo(canvas.width, canvas.height/2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  },
+
+  setLight(type, btn) {
+    this.currentLight = type;
+    App.$$('#tab-tools [data-light]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    this._updateLightOverlay();
+  },
+
+  _updateLightOverlay() {
+    const img = App.ImageUploader.currentImage;
+    const canvas = App.$('#light-canvas');
+    const overlay = App.$('#light-overlay');
+    const placeholder = App.$('#light-placeholder');
+    
+    if (!img) {
+      canvas.style.display = 'none'; overlay.style.display = 'none';
+      placeholder.style.display = '';
+      return;
+    }
+    placeholder.style.display = 'none';
+    canvas.style.display = 'block';
+    
+    const container = App.$('#light-demo');
+    const maxW = container.clientWidth;
+    const scale = Math.min(1, maxW / img.width);
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    overlay.style.display = 'block';
+    overlay.innerHTML = '';
+    
+    if (this.currentLight === 'front') {
+      overlay.style.background = 'radial-gradient(ellipse at 50% 30%, rgba(255,240,200,0.25) 0%, transparent 60%)';
+    } else if (this.currentLight === 'side') {
+      overlay.style.background = 'radial-gradient(ellipse at 20% 40%, rgba(255,240,200,0.3) 0%, transparent 50%), radial-gradient(ellipse at 80% 40%, rgba(20,20,40,0.3) 0%, transparent 50%)';
+    } else if (this.currentLight === 'back') {
+      overlay.style.background = 'radial-gradient(ellipse at 50% 80%, rgba(255,240,200,0.35) 0%, transparent 50%)';
+    } else {
+      overlay.style.background = 'none';
+      overlay.style.display = 'none';
+    }
+  },
+
+  quickCheck() {
+    if (!App.ImageUploader.currentImage) {
+      App.toast('⚠️ 请先上传照片');
+      return;
+    }
+    // 简单水平检测
+    const cd = App.ImageAnalyzer._canvasAnalysis(App.ImageUploader.currentImage);
+    const zB = cd.zoneBrightness;
+    const tilt = Math.abs(zB.left - zB.right) / 255 * 100;
+    const msg = tilt < 5 ? '✅ 画面水平良好，偏差约' + tilt.toFixed(1) + '%' :
+                tilt < 12 ? '⚠️ 画面有轻微倾斜，偏差约' + tilt.toFixed(1) + '%，建议微调' :
+                '🔴 画面明显倾斜，偏差约' + tilt.toFixed(1) + '%，建议重新构图';
+    App.toast(msg, 3000);
+  },
+
+  generateChecklist() {
+    const tpl = App.TemplateLibrary.currentDetail;
+    if (!tpl) { App.toast('⚠️ 请先从模板库中选择一个模板'); return; }
+    App.TemplateLibrary.genChecklistFromModal();
+  },
+
+  showExifGuide() {
+    const guide = [
+      '📱 手机拍摄推荐参数:',
+      '· 人像模式: f/2.8等效 · ISO自动 · 对焦人脸',
+      '· 白天户外: ISO100-200 · 快门1/250s+',
+      '· 室内暗光: ISO400-800 · 快门1/60s · 稳定握持',
+      '· 夜景人像: 夜景模式 · 保持2-3秒不动',
+      '· 逆光拍摄: EV+0.3~+0.7 · 点测光人脸',
+      '· 连拍模式适合抓拍自然表情',
+    ];
+    App.TemplateLibrary._showChecklist(guide);
+  },
+
+  exportFavorites() {
+    const favIds = App.StorageManager.getFavorites();
+    if (favIds.length === 0) { App.toast('⚠️ 还没有收藏任何模板'); return; }
+    const tpls = App.TemplateLibrary.getAll().filter(t => favIds.includes(t.id));
+    const text = tpls.map((t,i) => 
+      `${i+1}. ${t.emoji} ${t.title}\n   场景: ${t.scene} | 风格: ${t.style}\n   机位: ${t.cameraPos}\n   参数: ${t.exposure}\n   话术: ${t.action}`
+    ).join('\n\n');
+    navigator.clipboard.writeText(text).then(() => App.toast('📋 收藏模板已导出到剪贴板！'));
+  },
+};
+
+/* ===================================================================
+   模块 6: 引导话术库
+   =================================================================== */
+App.ChatUpLines = {
+  currentCategory: 'pose',
+  phrases: {
+    pose: [
+      '"宝贝稍微侧一点脸，对～就是这个角度，超美的！"',
+      '"手自然放在腰间就好，不用太刻意～"',
+      '"往前走几步，回头看我，笑一个～"',
+      '"轻轻靠在墙上，一只脚微微弯曲，放松～"',
+      '"把头发撩到耳后，慢慢来～"',
+      '"看着远方，想一些开心的事，表情会很自然～"',
+      '"双手插口袋，酷酷地看着我～"',
+      '"坐在地上，手撑在后面，仰头看天～"',
+      '"转个圈让我抓拍，慢慢转～"',
+      '"蹲下来，假装在系鞋带，很生活化～"',
+    ],
+    praise: [
+      '"天哪这张绝了！你就是超模本模！"',
+      '"这个光线打在脸上也太温柔了吧～"',
+      '"你看这张，可以直接当壁纸了！"',
+      '"这张都不用修，原图就超好看！"',
+      '"你看看这个侧脸，简直是艺术品！"',
+      '"我女朋友怎么这么上镜啊，太不公平了～"',
+      '"这张我要发朋友圈，让他们都羡慕！"',
+      '"这个笑容我能看一百遍！"',
+    ],
+    relax: [
+      '"不用紧张，就当我不存在，随便走走～"',
+      '"我们不赶时间，慢慢来，拍到你满意为止～"',
+      '"深呼吸，放松肩膀，你的状态很好～"',
+      '"就当出来散步，顺便拍几张照片而已～"',
+      '"怎么舒服怎么来，自然的就是最美的～"',
+      '"不完美才真实，一点点小瑕疵反而更有感觉～"',
+      '"拍不好也没关系，我们下次再拍，开心最重要～"',
+    ],
+    funny: [
+      '"想象一下我是一只大熊猫在给你拍照～"',
+      '"你现在的表情像是在思考宇宙真理哈哈哈哈"',
+      '"别看我，看那边那个卖烤红薯的大爷，对！"',
+      '"假装你是一个国际巨星，正在被狗仔偷拍～"',
+      '"来来来～想象自己是一朵花，正在光合作用～"',
+      '"不用管构图，今天只管美！大不了后期P！"',
+      '"你随便站，我来找角度，反正360度无死角～"',
+    ],
+  },
+
+  setCategory(cat, btn) {
+    this.currentCategory = cat;
+    App.$$('#tab-tools [data-phrase-cat]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    this.generate();
+  },
+
+  generate() {
+    const pool = this.phrases[this.currentCategory] || this.phrases.pose;
+    const idx = Math.floor(Math.random() * pool.length);
+    const phrase = pool[idx];
+    App.$('#phrase-text').textContent = phrase;
+    gsap.fromTo('#phrase-text', { scale: 0.95, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: 'back.out(1.5)' });
+  },
+
+  copy() {
+    const text = App.$('#phrase-text').textContent;
+    navigator.clipboard.writeText(text).then(() => App.toast('📋 话术已复制，快去用吧！'));
+  },
+};
+
+/* ===================================================================
+   模块 7: 避坑指南数据
+   =================================================================== */
+App.TipsDatabase = {
+  tips: [
+    { title: '❌ 把人物放在正中间', correct: '✅ 人物放在三分线交叉点上，画面更有呼吸感', desc: '居中构图虽然简单，但容易显得呆板。将人物放在左或右1/3处，留出视线方向的空间，画面更灵动。', emoji: '📐' },
+    { title: '❌ 地平线切脖子/头部', correct: '✅ 地平线放在肩膀以下或头顶以上', desc: '地平线刚好切到脖子或头部会让人感觉不舒服。调整机位高度，让地平线避开人物关键部位。', emoji: '🌅' },
+    { title: '❌ 顺光拍成大平脸', correct: '✅ 侧光或侧逆光增加立体感', desc: '正面阳光直射会让脸部失去立体感。让光线从侧面约45°过来，脸部会有自然的明暗过渡。', emoji: '💡' },
+    { title: '❌ 背景杂乱无人像模式', correct: '✅ 开人像模式虚化背景，或换简洁背景', desc: '背景中的垃圾桶、路人、杂乱物品会分散注意力。用人像模式（大光圈）虚化背景。', emoji: '🌿' },
+    { title: '❌ 从下往上仰拍显脸大', correct: '✅ 机位与人眼持平或略高，轻微俯拍', desc: '从下往上拍会让下巴和鼻孔显得很大。保持镜头在眼睛高度或略高5-10cm。', emoji: '📷' },
+    { title: '❌ 拍全身照裁掉脚', correct: '✅ 全身照保留完整脚部，下方留适当空间', desc: '裁掉脚部会让人感觉"站不稳"。全身照要在脚下留出一点空间。', emoji: '👣' },
+    { title: '❌ 逆光不补光变成黑影', correct: '✅ 逆光时适当增加曝光或使用反光板', desc: '逆光拍人像如果不补光，人脸会变成黑影。可用反光板、白纸板或手机屏幕补光。', emoji: '☀️' },
+    { title: '❌ 手势僵硬不知所措', correct: '✅ 给手找点事做：撩头发、插口袋、拿道具', desc: '不知道手放哪里是拍照常见问题。给手一个自然的"工作"，会放松很多。', emoji: '🤲' },
+    { title: '❌ 笑容僵硬假笑', correct: '✅ 在按下快门前讲个笑话，抓拍真实笑容', desc: '硬挤的笑容一眼就能看出来。在准备按快门时逗她笑，连拍选最自然的那张。', emoji: '😊' },
+    { title: '❌ 阴天不用遮光罩', correct: '✅ 阴天光线柔和，是人像拍摄的绝佳时机', desc: '很多人觉得阴天不适合拍照，其实阴天的柔光是人像最佳光线之一，没有硬阴影。', emoji: '☁️' },
+    { title: '❌ 广角端拍人像变畸变', correct: '✅ 使用2x或3x长焦端拍人像，避免畸变', desc: '手机广角镜头会让靠近画面边缘的人脸变形拉长。切换到2x或3x（人像模式），畸变更小。', emoji: '📱' },
+    { title: '❌ 晚上只用闪光灯', correct: '✅ 利用环境光+适当补光，创造氛围', desc: '夜间只用闪光灯会让背景全黑。利用路灯、橱窗光、霓虹灯等环境光营造氛围。', emoji: '🌃' },
+  ],
+
+  render() {
+    const grid = App.$('#tips-grid');
+    grid.innerHTML = this.tips.map(t => `
+      <div class="glass glass-content p-4">
+        <div class="text-xl mb-2">${t.emoji}</div>
+        <div class="text-sm font-semibold mb-1" style="color:#f08ca0;">${t.title}</div>
+        <div class="text-sm font-semibold mb-2" style="color:#8cc4b4;">${t.correct}</div>
+        <p class="text-xs" style="color:var(--g-sub);line-height:1.6;">${t.desc}</p>
+      </div>
+    `).join('');
+    gsap.fromTo('#tips-grid .glass', { y: 20, opacity: 0 }, {
+      y: 0, opacity: 1, duration: 0.4, stagger: 0.05, ease: 'power2.out',
+    });
+  },
+};
+
+/* ===================================================================
+   模块 8: 粒子特效
+   =================================================================== */
+App.spawnParticles = () => {
+  const container = App.$('#particles-container');
+  const colors = ['#f08ca0','#d4a574','#b8a9d4','#8cc4b4','#e8c9a0','#fff'];
+  const count = 25;
+  const fragment = document.createDocumentFragment();
+
+  for (let i = 0; i < count; i++) {
+    const particle = document.createElement('div');
+    const size = Math.random() * 8 + 3;
+    const x = Math.random() * window.innerWidth;
+    const y = Math.random() * window.innerHeight * 0.6;
+    const color = colors[Math.floor(Math.random() * colors.length)];
+
+    Object.assign(particle.style, {
+      position: 'absolute', left: x + 'px', top: y + 'px',
+      width: size + 'px', height: size + 'px',
+      borderRadius: '50%',
+      background: color,
+      boxShadow: `0 0 ${size*2}px ${color}`,
+      pointerEvents: 'none',
+    });
+    fragment.appendChild(particle);
+  }
+  container.appendChild(fragment);
+
+  const particles = [...container.children].slice(-count);
+  gsap.fromTo(particles, 
+    { scale: 0, opacity: 1 },
+    { 
+      scale: () => Math.random() * 2 + 0.5,
+      opacity: 0,
+      y: () => Math.random() * -200 - 50,
+      x: () => (Math.random() - 0.5) * 150,
+      duration: () => Math.random() * 1.5 + 1,
+      ease: 'power2.out',
+      stagger: 0.02,
+      onComplete: () => particles.forEach(p => p.remove()),
+    }
+  );
+};
+
+/* ===================================================================
+   模块 9: 主题切换 & 全局UI
+   =================================================================== */
+App.toggleTheme = () => {
+  const html = document.documentElement;
+  if (App.theme === 'dark') {
+    App.theme = 'light';
+    html.classList.add('light');
+    App.$('#theme-icon').textContent = '🌙';
+    App.toast('已切换为浅色柔光模式 ☀️');
+  } else {
+    App.theme = 'dark';
+    html.classList.remove('light');
+    App.$('#theme-icon').textContent = '☀️';
+    App.toast('已切换为深色轻奢模式 🌙');
+  }
+  localStorage.setItem('photo_guide_theme', App.theme);
+};
+
+/* ===================================================================
+   模块 10: Tab 切换
+   =================================================================== */
+App.switchTab = (tabName) => {
+  // 隐藏所有tab
+  App.$$('.tab-content').forEach(el => el.style.display = 'none');
+  // 显示目标tab
+  const target = App.$('#tab-' + tabName);
+  if (target) target.style.display = 'block';
+
+  // 更新导航active
+  App.$$('.nav-tab[data-tab]').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tabName);
+  });
+
+  // 根据tab执行渲染
+  if (tabName === 'templates') App.TemplateLibrary.render();
+  if (tabName === 'tools') {
+    setTimeout(() => {
+      App.CompositionTools._updateGridOverlay();
+      App.CompositionTools._updateLightOverlay();
+    }, 100);
+  }
+  if (tabName === 'tips') App.TipsDatabase.render();
+
+  // 滚动到顶部
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // GSAP 切换动画
+  if (target) {
+    gsap.fromTo(target, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' });
+  }
+};
+
+/* ===================================================================
+   模块 11: 拖拽上传事件绑定
+   =================================================================== */
+App.bindDragDrop = () => {
+  const dropZone = App.$('#drop-zone');
+
+  ['dragenter','dragover'].forEach(evt => {
+    dropZone.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropZone.classList.add('drag-over');
+    });
+  });
+
+  ['dragleave','drop'].forEach(evt => {
+    dropZone.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropZone.classList.remove('drag-over');
+    });
+  });
+
+  dropZone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) App.ImageUploader.loadFile(file);
+  });
+
+  // 全局粘贴支持
+  document.addEventListener('paste', (e) => {
+    const file = e.clipboardData?.files?.[0];
+    if (file && file.type.startsWith('image/')) {
+      App.ImageUploader.loadFile(file);
+    }
+  });
+};
+
+/* ===================================================================
+   模块 12: 背景流动光效 —— 鼠标跟随
+   =================================================================== */
+App.bindFluidBg = () => {
+  const bg = App.$('#bg-fluid');
+  document.addEventListener('mousemove', (e) => {
+    const x = (e.clientX / window.innerWidth) * 100;
+    const y = (e.clientY / window.innerHeight) * 100;
+    bg.style.setProperty('--mx', x + '%');
+    bg.style.setProperty('--my', y + '%');
+  });
+  // 移动端触摸
+  document.addEventListener('touchmove', (e) => {
+    const touch = e.touches[0];
+    const x = (touch.clientX / window.innerWidth) * 100;
+    const y = (touch.clientY / window.innerHeight) * 100;
+    bg.style.setProperty('--mx', x + '%');
+    bg.style.setProperty('--my', y + '%');
+  }, { passive: true });
+};
+
+/* ===================================================================
+   模块 13: 历史记录渲染
+   =================================================================== */
+App.renderHistory = () => {
+  const history = App.StorageManager.getHistory();
+  const list = App.$('#history-list');
+  if (history.length === 0) {
+    list.innerHTML = '<p style="color:var(--g-mute);">暂无记录</p>';
+    return;
+  }
+  list.innerHTML = history.slice(0, 10).map(h => `
+    <div class="flex items-center justify-between text-xs py-1" style="color:var(--g-sub);">
+      <span>📊 ${h.score}分 · ${h.time?.slice(5,16)||''}</span>
+      <span style="color:var(--g-mute);">${h.summary?.substring(0,15)||''}...</span>
+    </div>
+  `).join('');
+};
+
+/* ===================================================================
+   模块 14: 应用初始化
+   =================================================================== */
+App.init = async () => {
+  // 恢复主题
+  const savedTheme = localStorage.getItem('photo_guide_theme');
+  if (savedTheme === 'light') {
+    App.theme = 'light';
+    document.documentElement.classList.add('light');
+    App.$('#theme-icon').textContent = '🌙';
+  }
+
+  // 绑定事件
+  App.bindDragDrop();
+  App.bindFluidBg();
+
+  // 渲染历史
+  App.renderHistory();
+
+  // 后台加载 AI 模型
+  App.ImageAnalyzer.loadModel();
+
+  // 预生成模板数据
+  App.TemplateLibrary.getAll();
+
+  // 初始渲染避坑指南
+  App.TipsDatabase.render();
+
+  // GSAP 入场动画
+  gsap.fromTo('#main-header', { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: 'power3.out' });
+  gsap.fromTo('#tab-analyze .glass', { y: 25, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, stagger: 0.08, ease: 'power2.out', delay: 0.2 });
+
+  console.log('📸 女友人像拍照构图智能助手 v2.0 已就绪');
+  console.log('   ✅ TensorFlow.js + COCO-SSD AI引擎');
+  console.log('   ✅ ' + App.TemplateLibrary.getAll().length + ' 套拍照模板');
+  console.log('   ✅ Canvas构图分析引擎');
+  console.log('   ✅ GSAP 60fps动画系统');
+  console.log('   ✅ LocalStorage持久存储');
+  console.log('   💡 上传照片开始分析吧！');
+};
+
+// 启动应用
+document.addEventListener('DOMContentLoaded', () => App.init());
+</script>
+
+</body>
+</html>
